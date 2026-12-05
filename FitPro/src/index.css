@@ -20,3 +20,16 @@ form.inline { display:flex; gap:6px; }
 nav { position:fixed; bottom:0; left:0; right:0; display:flex; background:#0e1626; border-top:1px solid #1f2a40; max-width:640px; margin:0 auto; }
 nav a { flex:1; text-align:center; padding:16px 0; color:var(--muted); }
 nav a.active { color:var(--accent); font-weight:700; }
+.grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.badge { display:inline-block; padding:4px 10px; border-radius:999px; font-size:.8rem; background:#1f2a40; color:var(--muted); white-space:nowrap; }
+.badge.active { background:#064e3b; color:#6ee7b7; }
+.badge.expiring { background:#78350f; color:#fcd34d; }
+.badge.expired { background:#7f1d1d; color:#fecaca; }
+.error { color:#fca5a5; margin:0; }
+.actions { display:flex; gap:6px; }
+button.ghost { background:transparent; border:1px solid #26334d; color:inherit; }
+.card.cancelled { opacity:.45; text-decoration:line-through; }
+.card.done { opacity:.6; border-left:3px solid var(--accent); }
+.check { flex-direction:row; align-items:center; gap:8px; }
+.check input { width:auto; }
+ul { padding-left:1.1rem; }

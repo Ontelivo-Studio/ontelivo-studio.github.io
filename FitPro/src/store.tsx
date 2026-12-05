@@ -1,12 +1,13 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { DB } from './types'
+import { migrate } from './lib'
 
 const KEY = 'fitpro-db-v1'
 const empty: DB = { clients: [], sessions: [], plans: [] }
 
 function load(): DB {
   try {
-    return { ...empty, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }
+    return migrate(JSON.parse(localStorage.getItem(KEY) ?? '{}'))
   } catch {
     return empty
   }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
+import { MembershipCard } from '../components'
 
 export default function ClientDetail() {
   const { id } = useParams()
@@ -43,6 +44,8 @@ export default function ClientDetail() {
         <label>Cilj<input value={client.goal} onChange={e => patch({ goal: e.target.value })} /></label>
         <label>Beleške<textarea rows={3} value={client.notes} onChange={e => patch({ notes: e.target.value })} /></label>
       </div>
+      <h3>Članarina</h3>
+      <MembershipCard client={client} />
       <h3>Napredak (kg)</h3>
       <form onSubmit={addWeight} className="card">
         <input inputMode="decimal" placeholder="Nova težina" value={weight} onChange={e => setWeight(e.target.value)} />
@@ -54,7 +57,7 @@ export default function ClientDetail() {
       </form>
       <h3>Termini</h3>
       {sessions.length === 0 && <p className="muted">Nema termina.</p>}
-      <ul>{sessions.map(s => <li key={s.id}>{s.date} {s.time} {s.done ? '✓' : ''}</li>)}</ul>
+      <ul>{sessions.map(s => <li key={s.id}>{s.date} {s.time} {s.status === 'done' ? '✓' : s.status === 'cancelled' ? '✕ otkazan' : ''}</li>)}</ul>
       <button className="danger" onClick={remove}>Obriši klijenta</button>
     </>
   )

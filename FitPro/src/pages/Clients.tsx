@@ -1,11 +1,15 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { uid, useStore } from '../store'
+import { MembershipBadge } from '../components'
+import { membershipInfo } from '../lib'
 
 export default function Clients() {
   const { db, update } = useStore()
   const [name, setName] = useState('')
   const [goal, setGoal] = useState('')
+
+  const alerts = db.clients.filter(c => ['expiring', 'expired'].includes(membershipInfo(c, db.sessions).status)).length
 
   const add = (e: React.FormEvent) => {
     e.preventDefault()
@@ -22,10 +26,11 @@ export default function Clients() {
         <input placeholder="Cilj (npr. mršavljenje)" value={goal} onChange={e => setGoal(e.target.value)} />
         <button>Dodaj klijenta</button>
       </form>
+      {alerts > 0 && <p className="badge expiring">⚠ {alerts} članarina ističe ili je istekla</p>}
       {db.clients.length === 0 && <p className="muted">Još nema klijenata.</p>}
       {db.clients.map(c => (
         <Link key={c.id} to={`/clients/${c.id}`} className="card row">
-          <strong>{c.name}</strong><span className="muted">{c.goal}</span>
+          <span><strong>{c.name}</strong><br /><span className="muted">{c.goal}</span></span><MembershipBadge client={c} />
         </Link>
       ))}
     </>
