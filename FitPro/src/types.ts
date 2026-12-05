@@ -11,11 +11,12 @@ export interface Membership {
 export interface Client {
   id: string; name: string; goal: string; notes: string; measurements: Measurement[]
   membership?: Membership
+  planIds?: string[]
 }
-export type SessionStatus = 'planned' | 'done' | 'cancelled'
+export type SessionStatus = 'requested' | 'planned' | 'done' | 'cancelled'
 export interface Session {
   id: string; clientId: string; date: string; time: string; duration: number
-  note: string; status: SessionStatus
+  note: string; status: SessionStatus; by?: 'client' | 'trainer'
 }
 export interface Exercise { name: string; sets: number; reps: string }
 export interface Plan { id: string; name: string; exercises: Exercise[] }

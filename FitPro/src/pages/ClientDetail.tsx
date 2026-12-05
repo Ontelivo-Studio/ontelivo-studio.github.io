@@ -44,6 +44,17 @@ export default function ClientDetail() {
         <label>Cilj<input value={client.goal} onChange={e => patch({ goal: e.target.value })} /></label>
         <label>Beleške<textarea rows={3} value={client.notes} onChange={e => patch({ notes: e.target.value })} /></label>
       </div>
+      <h3>Planovi klijenta</h3>
+      <div className="card">
+        {db.plans.length === 0 && <p className="muted">Prvo napravi plan u tabu Planovi.</p>}
+        {db.plans.map(p => (
+          <label key={p.id} className="check">
+            <input type="checkbox" checked={client.planIds?.includes(p.id) ?? false}
+              onChange={e => patch({ planIds: e.target.checked ? [...(client.planIds ?? []), p.id] : (client.planIds ?? []).filter(x => x !== p.id) })} />
+            {p.name}
+          </label>
+        ))}
+      </div>
       <h3>Članarina</h3>
       <MembershipCard client={client} />
       <h3>Napredak (kg)</h3>

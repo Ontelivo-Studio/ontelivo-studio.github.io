@@ -19,7 +19,7 @@ export const toMin = (t: string) => { const [h, m] = t.split(':').map(Number); r
 /** Termini istog treninga ne smeju da se preklapaju. */
 export function findConflict(sessions: Session[], c: { date: string; time: string; duration: number }) {
   const s = toMin(c.time), e = s + c.duration
-  return sessions.find(x => x.status !== 'cancelled' && x.date === c.date && toMin(x.time) < e && s < toMin(x.time) + x.duration)
+  return sessions.find(x => (x.status === 'planned' || x.status === 'done') && x.date === c.date && toMin(x.time) < e && s < toMin(x.time) + x.duration)
 }
 
 export type MStatus = 'none' | 'active' | 'expiring' | 'expired'

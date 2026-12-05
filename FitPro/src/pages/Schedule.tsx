@@ -36,8 +36,15 @@ export default function Schedule() {
     setError(''); setNote('')
   }
 
-  const setStatus = (id: string, status: SessionStatus) =>
-    update(d => ({ ...d, sessions: d.sessions.map(s => (s.id === id ? { ...s, status } : s)) }))
+  const setStatus = (id: string, status: SessionStatus) => {
+    const s = db.sessions.find(x => x.id === id)!
+    if (status === 'planned' && s.status !== 'planned') {
+      const clash = findConflict(db.sessions.filter(x => x.id !== id), s)
+      if (clash) return setError(`Preklapa se sa terminom u ${clash.time} (${db.clients.find(c => c.id === clash.clientId)?.name}).`)
+    }
+    setError('')
+    update(d => ({ ...d, sessions: d.sessions.map(x => (x.id === id ? { ...x, status } : x)) }))
+  }
   const del = (id: string) => update(d => ({ ...d, sessions: d.sessions.filter(s => s.id !== id) }))
 
   const today = todayStr()
@@ -73,6 +80,7 @@ export default function Schedule() {
         <button>Zakaži</button>
       </form>
 
+      {error && <p className="error">{error}</p>}
       <label className="check"><input type="checkbox" checked={showPast} onChange={e => setShowPast(e.target.checked)} /> Prikaži prošle termine</label>
       {days.length === 0 && <p className="muted">Nema termina.</p>}
       {days.map(day => (
@@ -84,10 +92,15 @@ export default function Schedule() {
               <div key={s.id} className={`card row ${s.status}`}>
                 <span>
                   <strong>{s.time}</strong> · {c?.name ?? '?'} <span className="muted">({s.duration} min)</span><br />
-                  <span className="muted">{s.note} {s.status === 'cancelled' && '— otkazan'}</span>
+                  <span className="muted">{s.note} {s.status === 'requested' && '— zahtev klijenta, čeka potvrdu'}{s.status === 'cancelled' && '— otkazan'}</span>
                 </span>
                 <span className="actions">
-                  {s.status === 'planned' ? (
+                  {s.status === 'requested' ? (
+                    <>
+                      <button onClick={() => setStatus(s.id, 'planned')}>Potvrdi</button>
+                      <button className="ghost" onClick={() => setStatus(s.id, 'cancelled')}>Odbij</button>
+                    </>
+                  ) : s.status === 'planned' ? (
                     <>
                       <button onClick={() => setStatus(s.id, 'done')}>✓</button>
                       <button className="ghost" onClick={() => setStatus(s.id, 'cancelled')}>Otkaži</button>
