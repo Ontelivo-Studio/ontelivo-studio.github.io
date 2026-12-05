@@ -2,12 +2,14 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { MembershipCard } from '../components'
+import { useDialog } from '../dialog'
 
 export default function ClientDetail() {
   const { id } = useParams()
   const nav = useNavigate()
   const { db, update } = useStore()
   const [weight, setWeight] = useState('')
+  const { ask } = useDialog()
   const client = db.clients.find(c => c.id === id)
   if (!client) return <p>Klijent nije pronađen. <Link to="/">Nazad</Link></p>
 
@@ -22,8 +24,8 @@ export default function ClientDetail() {
     setWeight('')
   }
 
-  const remove = () => {
-    if (!confirm(`Obrisati ${client.name}?`)) return
+  const remove = async () => {
+    if (!(await ask(`Obrisati ${client.name}? Brišu se i njegovi termini.`))) return
     update(d => ({
       ...d,
       clients: d.clients.filter(c => c.id !== client.id),

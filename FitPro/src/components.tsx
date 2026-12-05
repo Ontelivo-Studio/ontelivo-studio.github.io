@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { addMonths, effectiveEnd, membershipInfo, newMembership, todayStr } from './lib'
 import { uid, useStore } from './store'
 import type { Client } from './types'
+import { useDialog } from './dialog'
 
 export function MembershipBadge({ client }: { client: Client }) {
   const { db } = useStore()
@@ -17,6 +18,8 @@ export function MembershipCard({ client }: { client: Client }) {
   const [pFrom, setPFrom] = useState(todayStr())
   const [pTo, setPTo] = useState(todayStr())
   const [pReason, setPReason] = useState('')
+  const { ask, askValue } = useDialog()
+  const [pErr, setPErr] = useState('')
   const m = client.membership
   const info = membershipInfo(client, db.sessions)
   const patch = (mm: typeof m) =>
@@ -35,8 +38,10 @@ export function MembershipCard({ client }: { client: Client }) {
     )
   }
 
-  const renew = () => {
-    const price2 = Number(prompt('Cena nove članarine', String(m.price)) ?? NaN)
+  const renew = async () => {
+    const v = await askValue('Cena nove članarine', String(m.price))
+    if (v === null) return
+    const price2 = Number(v.replace(',', '.'))
     if (Number.isNaN(price2)) return
     const today = todayStr()
     const end = effectiveEnd(m)
@@ -53,7 +58,8 @@ export function MembershipCard({ client }: { client: Client }) {
 
   const addPause = (e: React.FormEvent) => {
     e.preventDefault()
-    if (pTo < pFrom) return alert('Kraj pauze je pre početka.')
+    if (pTo < pFrom) return setPErr('Kraj pauze je pre početka.')
+    setPErr('')
     patch({ ...m, pauses: [...(m.pauses ?? []), { id: uid(), from: pFrom, to: pTo, reason: pReason }] })
     setPReason('')
   }
@@ -85,11 +91,12 @@ export function MembershipCard({ client }: { client: Client }) {
             <input type="date" value={pTo} onChange={e => setPTo(e.target.value)} />
           </div>
           <input placeholder="Razlog (bolest, put...)" value={pReason} onChange={e => setPReason(e.target.value)} />
+          {pErr && <p className="error">{pErr}</p>}
           <button>Dodaj pauzu</button>
         </form>
       </details>
       <button onClick={renew}>Obnovi članarinu</button>
-      <button className="ghost" onClick={() => confirm('Ukloniti članarinu?') && patch(undefined)}>Ukloni članarinu</button>
+      <button className="ghost" onClick={async () => (await ask('Ukloniti članarinu?')) && patch(undefined)}>Ukloni članarinu</button>
     </div>
   )
 }

@@ -4,12 +4,14 @@ import { addDays, attends, daySlots, downloadIcs, fmtDate, hoursUntil, isGroup, 
 import { useStore } from '../store'
 import { useClientActions } from '../actions'
 import { errMsg } from '../remote'
+import { useDialog } from '../dialog'
 import type { Session } from '../types'
 
 export default function ClientHome({ clientId, tab }: { clientId: string; tab: 'home' | 'sessions' }) {
   const { db } = useStore()
   const act = useClientActions(clientId)
   const [busy, setBusy] = useState(false)
+  const { ask } = useDialog()
   const client = db.clients.find(c => c.id === clientId)
   const [date, setDate] = useState(todayStr())
   const [weight, setWeight] = useState('')
@@ -40,9 +42,9 @@ export default function ClientHome({ clientId, tab }: { clientId: string; tab: '
     if (db.waitlist.some(w => w.clientId === clientId && w.date === date && w.time === t)) return setMsg('Već si na listi čekanja za taj termin.')
     run(() => act.wait(date, t), `Na listi si čekanja za ${fmtDate(date)} ${t}. Ako se termin oslobodi, dobijaš ga automatski.`)
   }
-  const cancel = (s: Session) => {
+  const cancel = async (s: Session) => {
     const l = (isGroup(s) || s.status === 'planned') && late(s)
-    if (confirm(l ? lateWarn : isGroup(s) ? `Odjaviti se sa „${s.title}"?` : 'Otkazati termin?')) run(() => act.cancel(s, l))
+    if (await ask(l ? lateWarn : isGroup(s) ? `Odjaviti se sa „${s.title}"?` : 'Otkazati termin?')) run(() => act.cancel(s, l))
   }
   const addWeight = (e: React.FormEvent) => {
     e.preventDefault()

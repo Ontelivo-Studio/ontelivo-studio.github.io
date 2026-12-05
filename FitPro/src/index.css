@@ -43,3 +43,6 @@ nav a { font-size:.85rem; }
 details summary { cursor:pointer; padding:6px 0; }
 button:disabled { opacity:.4; cursor:not-allowed; }
 .banner { cursor:pointer; background:#3b0d0d; padding:8px 12px; border-radius:8px; margin-bottom:8px; }
+.overlay { position:fixed; inset:0; background:#000a; display:grid; place-items:center; padding:16px; z-index:10; }
+.dialog { width:min(420px,100%); }
+.dialog .row button { flex:1; }
