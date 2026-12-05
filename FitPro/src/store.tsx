@@ -13,7 +13,7 @@ function load(): DB {
   }
 }
 
-export const uid = () => Math.random().toString(36).slice(2, 10)
+export { uid } from './lib'
 
 interface Ctx { db: DB; update: (fn: (d: DB) => DB) => void }
 const StoreCtx = createContext<Ctx>(null!)

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { uid, useStore } from '../store'
-import { addDays, findConflict, fmtDate, freeSlots, membershipInfo, todayStr, weekDays } from '../lib'
+import { addDays, cancelSession, findConflict, fmtDate, freeSlots, isGroup, membershipInfo, todayStr, weekDays } from '../lib'
 import type { Session, SessionStatus } from '../types'
 
 export default function Schedule() {
@@ -14,23 +14,29 @@ export default function Schedule() {
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
   const [offset, setOffset] = useState(0)
+  const [group, setGroup] = useState(false)
+  const [title, setTitle] = useState('')
+  const [capacity, setCapacity] = useState(6)
+  const name = (id: string) => db.clients.find(c => c.id === id)?.name ?? '?'
 
   const client = db.clients.find(c => c.id === clientId)
   const info = client && membershipInfo(client, db.sessions)
 
   const add = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!clientId) return setError('Izaberi klijenta.')
+    if (!group && !clientId) return setError('Izaberi klijenta.')
+    if (group && !title.trim()) return setError('Upiši naziv grupnog treninga.')
     const created: Session[] = []
     const all = [...db.sessions]
     for (let i = 0; i < weeks; i++) {
       const cand = { date: addDays(date, 7 * i), time, duration }
       const clash = findConflict(all, cand)
       if (clash) {
-        const who = db.clients.find(c => c.id === clash.clientId)?.name ?? '?'
+        const who = isGroup(clash) ? clash.title : name(clash.clientId)
         return setError(`${fmtDate(cand.date)} ${time} se preklapa sa terminom: ${who} (${clash.time}, ${clash.duration} min).`)
       }
-      const s: Session = { id: uid(), clientId, ...cand, note, status: 'planned', by: 'trainer', planId: planId || undefined }
+      const s: Session = { id: uid(), clientId: group ? '' : clientId, ...cand, note, status: 'planned', by: 'trainer', planId: planId || undefined,
+        ...(group ? { title: title.trim(), capacity, participants: [], waitlist: [] } : {}) }
       all.push(s); created.push(s)
     }
     update(d => ({ ...d, sessions: [...d.sessions, ...created] }))
@@ -41,13 +47,19 @@ export default function Schedule() {
     const s = db.sessions.find(x => x.id === id)!
     if (status === 'planned' && s.status !== 'planned') {
       const clash = findConflict(db.sessions.filter(x => x.id !== id), s)
-      if (clash) return setError(`Preklapa se sa terminom u ${clash.time} (${db.clients.find(c => c.id === clash.clientId)?.name}).`)
+      if (clash) return setError(`Preklapa se sa terminom u ${clash.time} (${isGroup(clash) ? clash.title : name(clash.clientId)}).`)
     }
     setError('')
+    if (status === 'cancelled' && !isGroup(s)) {
+      const r = cancelSession(db, id)
+      if (r.promoted) setError(`Termin je ponuđen sa liste čekanja: ${name(r.promoted)}.`)
+      return update(() => r.db)
+    }
     update(d => ({ ...d, sessions: d.sessions.map(x => (x.id === id ? { ...x, status } : x)) }))
   }
   const del = (id: string) => update(d => ({ ...d, sessions: d.sessions.filter(s => s.id !== id) }))
 
+  const waiting = (s: Session) => db.waitlist.filter(w => w.date === s.date && w.time === s.time)
   const today = todayStr()
   const days = weekDays(offset)
   const pending = db.sessions.filter(s => s.status === 'requested').length
@@ -57,11 +69,19 @@ export default function Schedule() {
     <>
       <h2>Termini</h2>
       <form onSubmit={add} className="card">
-        <select value={clientId} onChange={e => setClientId(e.target.value)}>
-          <option value="">Izaberi klijenta</option>
-          {db.clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        {info && info.status !== 'active' && <p className={`badge ${info.status}`}>⚠ Članarina: {info.label}</p>}
+        <label className="check"><input type="checkbox" checked={group} onChange={e => setGroup(e.target.checked)} /> Grupni trening</label>
+        {group ? (
+          <div className="grid2">
+            <input placeholder="Naziv (npr. Funkcionalni)" value={title} onChange={e => setTitle(e.target.value)} />
+            <input type="number" min={2} value={capacity} onChange={e => setCapacity(Number(e.target.value))} title="Broj mesta" />
+          </div>
+        ) : (
+          <select value={clientId} onChange={e => setClientId(e.target.value)}>
+            <option value="">Izaberi klijenta</option>
+            {db.clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        )}
+        {!group && info && info.status !== 'active' && <p className={`badge ${info.status}`}>⚠ Članarina: {info.label}</p>}
         <div className="grid2">
           <input type="date" value={date} onChange={e => setDate(e.target.value)} />
           <input type="time" value={time} onChange={e => setTime(e.target.value)} />
@@ -101,7 +121,9 @@ export default function Schedule() {
               return (
                 <div key={s.id} className={`card row ${s.status}`}>
                   <span>
-                    <strong>{s.time}</strong> · {c?.name ?? '?'} <span className="muted">({s.duration} min)</span><br />
+                    <strong>{s.time}</strong> · {isGroup(s) ? <>👥 {s.title} <span className="badge">{s.participants?.length ?? 0}/{s.capacity}</span></> : c?.name ?? '?'} <span className="muted">({s.duration} min)</span><br />
+                    {isGroup(s) && <span className="muted small">{(s.participants ?? []).map(name).join(', ') || 'Još niko nije prijavljen'}{(s.waitlist?.length ?? 0) > 0 && ` · čeka ${s.waitlist!.length}`}<br /></span>}
+                    {!isGroup(s) && waiting(s).length > 0 && <span className="muted small">Lista čekanja: {waiting(s).map(w => name(w.clientId)).join(', ')}<br /></span>}
                     <span className="muted">{plan && `${plan.name} · `}{s.note} {s.status === 'requested' && '— zahtev klijenta'}{s.status === 'cancelled' && (s.late ? '— kasno otkazan (troši se)' : '— otkazan')}</span>
                   </span>
                   <span className="actions">

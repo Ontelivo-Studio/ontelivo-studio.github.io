@@ -39,3 +39,6 @@ ul { padding-left:1.1rem; }
 .small { font-size:.8rem; font-weight:400; }
 section.today h3 { color:var(--accent); }
 nav a { font-size:.85rem; }
+.badge.paused { background:#1e3a8a; color:#bfdbfe; }
+details summary { cursor:pointer; padding:6px 0; }
+button:disabled { opacity:.4; cursor:not-allowed; }

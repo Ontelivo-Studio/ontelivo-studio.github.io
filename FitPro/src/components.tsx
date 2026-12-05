@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { addMonths, membershipInfo, newMembership, todayStr } from './lib'
+import { addMonths, effectiveEnd, membershipInfo, newMembership, todayStr } from './lib'
 import { uid, useStore } from './store'
 import type { Client } from './types'
 
@@ -14,6 +14,9 @@ export function MembershipCard({ client }: { client: Client }) {
   const [amount, setAmount] = useState('')
   const [price, setPrice] = useState('')
   const [total, setTotal] = useState('10')
+  const [pFrom, setPFrom] = useState(todayStr())
+  const [pTo, setPTo] = useState(todayStr())
+  const [pReason, setPReason] = useState('')
   const m = client.membership
   const info = membershipInfo(client, db.sessions)
   const patch = (mm: typeof m) =>
@@ -36,8 +39,9 @@ export function MembershipCard({ client }: { client: Client }) {
     const price2 = Number(prompt('Cena nove članarine', String(m.price)) ?? NaN)
     if (Number.isNaN(price2)) return
     const today = todayStr()
-    const start = m.type === 'monthly' && m.endDate > today ? m.endDate : today
-    patch({ ...m, startDate: start, endDate: addMonths(start, 1), price: price2, payments: [] })
+    const end = effectiveEnd(m)
+    const start = m.type === 'monthly' && end > today ? end : today
+    patch({ ...m, startDate: start, endDate: addMonths(start, 1), price: price2, payments: [], pauses: [] })
   }
   const pay = (e: React.FormEvent) => {
     e.preventDefault()
@@ -47,6 +51,12 @@ export function MembershipCard({ client }: { client: Client }) {
     setAmount('')
   }
 
+  const addPause = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (pTo < pFrom) return alert('Kraj pauze je pre početka.')
+    patch({ ...m, pauses: [...(m.pauses ?? []), { id: uid(), from: pFrom, to: pTo, reason: pReason }] })
+    setPReason('')
+  }
   return (
     <div className="card">
       <div className="row">
@@ -54,7 +64,7 @@ export function MembershipCard({ client }: { client: Client }) {
         <span className={`badge ${info.status}`}>{info.label}</span>
       </div>
       <p className="muted">
-        Od {m.startDate}{m.type === 'monthly' && ` do ${m.endDate}`} · odrađeno termina: {info.used}
+        Od {m.startDate}{m.type === 'monthly' && ` do ${effectiveEnd(m)}`} · odrađeno termina: {info.used}
       </p>
       <p>Cena {m.price} · plaćeno {info.paid} {info.debt > 0 ? <strong className="error">· dug {info.debt}</strong> : '✓'}</p>
       <form onSubmit={pay} className="inline">
@@ -62,6 +72,22 @@ export function MembershipCard({ client }: { client: Client }) {
         <button>Evidentiraj uplatu</button>
       </form>
       <ul>{m.payments.map(p => <li key={p.id}>{p.date}: {p.amount}</li>)}</ul>
+      <details>
+        <summary>Pauza članarine {(m.pauses?.length ?? 0) > 0 && `(${m.pauses!.length})`}</summary>
+        <p className="muted small">Za vreme pauze klijent ne može da zakazuje. Mesečnoj članarini se dani pauze dodaju na kraj.</p>
+        {(m.pauses ?? []).map(p => (
+          <div key={p.id} className="row">{p.from} → {p.to} {p.reason && `· ${p.reason}`}
+            <button className="ghost" onClick={() => patch({ ...m, pauses: m.pauses!.filter(x => x.id !== p.id) })}>✕</button></div>
+        ))}
+        <form onSubmit={addPause} className="card">
+          <div className="grid2">
+            <input type="date" value={pFrom} onChange={e => setPFrom(e.target.value)} />
+            <input type="date" value={pTo} onChange={e => setPTo(e.target.value)} />
+          </div>
+          <input placeholder="Razlog (bolest, put...)" value={pReason} onChange={e => setPReason(e.target.value)} />
+          <button>Dodaj pauzu</button>
+        </form>
+      </details>
       <button onClick={renew}>Obnovi članarinu</button>
       <button className="ghost" onClick={() => confirm('Ukloniti članarinu?') && patch(undefined)}>Ukloni članarinu</button>
     </div>

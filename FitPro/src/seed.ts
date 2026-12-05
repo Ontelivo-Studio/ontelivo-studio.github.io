@@ -5,6 +5,7 @@ export function demoData(): DB {
   const t = todayStr()
   return {
     settings: DEFAULT_SETTINGS,
+    waitlist: [],
     plans: [
       { id: 'p1', name: 'Gornji deo A', exercises: [
         { name: 'Bench press', sets: 4, reps: '8' }, { name: 'Veslanje', sets: 4, reps: '10' }, { name: 'Overhead press', sets: 3, reps: '10' }] },
@@ -26,6 +27,8 @@ export function demoData(): DB {
       { id: 's2', clientId: 'c1', date: addDays(t, -7), time: '09:00', duration: 60, note: '', status: 'done' },
       { id: 's3', clientId: 'c1', date: addDays(t, 1), time: '09:00', duration: 60, note: 'Gornji deo A', status: 'planned' },
       { id: 's4', clientId: 'c2', date: addDays(t, 2), time: '17:00', duration: 45, note: '', status: 'planned' },
+      { id: 's6', clientId: '', date: addDays(t, 3), time: '19:00', duration: 60, note: '', status: 'planned', by: 'trainer',
+        title: 'Funkcionalni trening', capacity: 2, participants: ['c2'], waitlist: [], planId: 'p2' },
       { id: 's5', clientId: 'c2', date: addDays(t, 4), time: '18:00', duration: 60, note: 'Predlog klijenta', status: 'requested', by: 'client' },
     ],
   }
