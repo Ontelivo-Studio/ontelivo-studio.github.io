@@ -12,6 +12,7 @@ export interface Membership {
 export interface Pause { id: string; from: string; to: string; reason: string }
 export interface Client {
   id: string; name: string; goal: string; notes: string; measurements: Measurement[]
+  email?: string // klijent se ovim mejlom registruje i automatski povezuje
   membership?: Membership
   planIds?: string[]
 }

@@ -42,3 +42,4 @@ nav a { font-size:.85rem; }
 .badge.paused { background:#1e3a8a; color:#bfdbfe; }
 details summary { cursor:pointer; padding:6px 0; }
 button:disabled { opacity:.4; cursor:not-allowed; }
+.banner { cursor:pointer; background:#3b0d0d; padding:8px 12px; border-radius:8px; margin-bottom:8px; }

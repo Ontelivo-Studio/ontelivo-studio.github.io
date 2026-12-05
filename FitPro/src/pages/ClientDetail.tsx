@@ -41,6 +41,7 @@ export default function ClientDetail() {
       <Link to="/">← Klijenti</Link>
       <h2>{client.name}</h2>
       <div className="card">
+        <label>Mejl (klijent se njime registruje)<input type="email" value={client.email ?? ''} onChange={e => patch({ email: e.target.value.trim().toLowerCase() })} /></label>
         <label>Cilj<input value={client.goal} onChange={e => patch({ goal: e.target.value })} /></label>
         <label>Beleške<textarea rows={3} value={client.notes} onChange={e => patch({ notes: e.target.value })} /></label>
       </div>

@@ -1,31 +1,56 @@
+import type { ReactNode } from 'react'
 import { NavLink, Route, Routes } from 'react-router-dom'
 import { useAuth } from './auth'
 import { useStore } from './store'
+import { REMOTE } from './supabase'
 import Clients from './pages/Clients'
 import ClientDetail from './pages/ClientDetail'
 import ClientHome from './pages/ClientHome'
 import Login from './pages/Login'
+import RemoteLogin from './pages/RemoteLogin'
 import Schedule from './pages/Schedule'
 import Plans from './pages/Plans'
 import Settings from './pages/Settings'
 
+const Shell = ({ children, right }: { children: ReactNode; right?: ReactNode }) => (
+  <div className="app"><header className="row"><h1>FitPro</h1>{right}</header>{children}</div>
+)
+
 export default function App() {
-  const { auth, logout } = useAuth()
-  const { db } = useStore()
-  if (!auth || (auth.role === 'client' && !db.clients.some(c => c.id === auth.clientId))) {
-    return <div className="app"><header><h1>FitPro</h1></header><Login /></div>
+  const { auth, ready, logout, refresh } = useAuth()
+  const { db, loading, error, clearError } = useStore()
+  const out = <a href="#/" onClick={logout}>Odjava</a>
+
+  if (!ready) return <Shell><main><p className="muted">Učitavanje…</p></main></Shell>
+  if (!auth) return <Shell>{REMOTE ? <RemoteLogin /> : <Login />}</Shell>
+  if (auth.role === 'client' && !auth.clientId) {
+    return (
+      <Shell right={<span className="muted">{out}</span>}>
+        <main>
+          <h2>Još malo…</h2>
+          <div className="card">
+            <p>Tvoj nalog ({auth.email}) još nije povezan sa trenerom.</p>
+            <p className="muted">Zamoli trenera da te doda u FitPro sa ovim mejlom. Povezivanje je automatsko.</p>
+            <button onClick={refresh}>Proveri ponovo</button>
+          </div>
+        </main>
+      </Shell>
+    )
   }
-  const who = auth.role === 'trainer' ? 'Trener' : db.clients.find(c => c.id === auth.clientId)?.name
+  if (!REMOTE && auth.role === 'client' && !db.clients.some(c => c.id === auth.clientId)) return <Shell><Login /></Shell>
+
+  const who = auth.role === 'trainer' ? auth.name || 'Trener' : db.clients.find(c => c.id === auth.clientId)?.name ?? auth.name
   const pending = db.sessions.filter(s => s.status === 'requested').length
 
   return (
     <div className="app">
       <header className="row">
         <h1>FitPro</h1>
-        <span className="muted">{who} · <a href="#/" onClick={logout}>Odjava</a></span>
+        <span className="muted">{who} · {out}</span>
       </header>
       <main>
-        {auth.role === 'trainer' ? (
+        {error && <p className="error banner" onClick={clearError}>{error} ✕</p>}
+        {loading ? <p className="muted">Učitavanje…</p> : auth.role === 'trainer' ? (
           <Routes>
             <Route path="/" element={<Clients />} />
             <Route path="/clients/:id" element={<ClientDetail />} />

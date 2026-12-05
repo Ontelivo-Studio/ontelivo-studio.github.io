@@ -3,6 +3,7 @@ import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
+  base: './', // radi i u podfolderu (npr. GitHub Pages)
   plugins: [
     react(),
     VitePWA({

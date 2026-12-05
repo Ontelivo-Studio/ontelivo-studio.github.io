@@ -1,14 +1,15 @@
 import { useState } from 'react'
 import { MembershipBadge } from '../components'
-import {
-  addDays, attends, cancelSession, daySlots, downloadIcs, fmtDate, hoursUntil, isGroup, joinGroup, leaveGroup,
-  membershipInfo, todayStr,
-} from '../lib'
-import { uid, useStore } from '../store'
+import { addDays, attends, daySlots, downloadIcs, fmtDate, hoursUntil, isGroup, membershipInfo, todayStr } from '../lib'
+import { useStore } from '../store'
+import { useClientActions } from '../actions'
+import { errMsg } from '../remote'
 import type { Session } from '../types'
 
 export default function ClientHome({ clientId, tab }: { clientId: string; tab: 'home' | 'sessions' }) {
-  const { db, update } = useStore()
+  const { db } = useStore()
+  const act = useClientActions(clientId)
+  const [busy, setBusy] = useState(false)
   const client = db.clients.find(c => c.id === clientId)
   const [date, setDate] = useState(todayStr())
   const [weight, setWeight] = useState('')
@@ -27,32 +28,27 @@ export default function ClientHome({ clientId, tab }: { clientId: string; tab: '
   const lateWarn = `Otkazivanje manje od ${db.settings.lateHours}h pre termina - termin se troši iz članarine. Otkazati?`
 
   const slots = daySlots(db, date)
-  const book = (t: string) => {
-    const st = db.settings
-    update(d => ({ ...d, sessions: [...d.sessions, { id: uid(), clientId, date, time: t, duration: st.slot, note: '',
-      status: st.autoConfirm ? 'planned' : 'requested', by: 'client' }] }))
-    setMsg(st.autoConfirm ? `Termin ${fmtDate(date)} u ${t} je potvrđen.` : 'Zahtev poslat treneru, čekaj potvrdu.')
+  const run = async (fn: () => Promise<unknown>, ok?: string) => {
+    setBusy(true)
+    try { await fn(); if (ok) setMsg(ok) } catch (e) { setMsg('⚠ ' + errMsg(e)) } finally { setBusy(false) }
   }
+  const book = (t: string) => run(async () => {
+    const status = await act.book(date, t)
+    setMsg(status === 'planned' ? `Termin ${fmtDate(date)} u ${t} je potvrđen.` : 'Zahtev poslat treneru, čekaj potvrdu.')
+  })
   const wait = (t: string) => {
     if (db.waitlist.some(w => w.clientId === clientId && w.date === date && w.time === t)) return setMsg('Već si na listi čekanja za taj termin.')
-    update(d => ({ ...d, waitlist: [...d.waitlist, { id: uid(), clientId, date, time: t }] }))
-    setMsg(`Na listi si čekanja za ${fmtDate(date)} ${t}. Ako se termin oslobodi, dobijaš ga automatski.`)
+    run(() => act.wait(date, t), `Na listi si čekanja za ${fmtDate(date)} ${t}. Ako se termin oslobodi, dobijaš ga automatski.`)
   }
   const cancel = (s: Session) => {
-    if (isGroup(s)) {
-      const l = late(s)
-      if (confirm(l ? lateWarn : `Odjaviti se sa „${s.title}"?`)) update(d => leaveGroup(d, s.id, clientId, l))
-      return
-    }
-    const l = s.status === 'planned' && late(s)
-    if (confirm(l ? lateWarn : 'Otkazati termin?')) update(d => cancelSession(d, s.id, l).db)
+    const l = (isGroup(s) || s.status === 'planned') && late(s)
+    if (confirm(l ? lateWarn : isGroup(s) ? `Odjaviti se sa „${s.title}"?` : 'Otkazati termin?')) run(() => act.cancel(s, l))
   }
   const addWeight = (e: React.FormEvent) => {
     e.preventDefault()
     const w = parseFloat(weight.replace(',', '.'))
     if (!w) return
-    update(d => ({ ...d, clients: d.clients.map(c => (c.id === clientId ? { ...c, measurements: [...c.measurements, { date: today, weightKg: w }] } : c)) }))
-    setWeight('')
+    run(() => act.addWeight(w)).then(() => setWeight(''))
   }
 
   if (tab === 'sessions') {
@@ -67,10 +63,10 @@ export default function ClientHome({ clientId, tab }: { clientId: string; tab: '
             <>
               <div className="chips">
                 {slots.map(({ time, free, taken }) => free
-                  ? <button key={time} onClick={() => book(time)}>{time}</button>
+                  ? <button key={time} disabled={busy} onClick={() => book(time)}>{time}</button>
                   : taken && attends(taken, clientId) ? null
                   : taken && isGroup(taken) ? null
-                  : <button key={time} className="ghost" onClick={() => wait(time)} title="Zauzeto - lista čekanja">⏳ {time}</button>)}
+                  : <button key={time} className="ghost" disabled={busy} onClick={() => wait(time)} title="Zauzeto - lista čekanja">⏳ {time}</button>)}
               </div>
               <p className="muted small">⏳ = zauzeto, dodirni za listu čekanja</p>
             </>
@@ -91,8 +87,8 @@ export default function ClientHome({ clientId, tab }: { clientId: string; tab: '
                 {inIt && <><br /><span className="badge active">Prijavljen/a</span></>}
               </span>
               {inIt || pos >= 0
-                ? <button className="ghost" onClick={() => (inIt ? cancel(s) : update(d => leaveGroup(d, s.id, clientId)))}>Odjavi se</button>
-                : <button disabled={blocked} onClick={() => update(d => joinGroup(d, s.id, clientId))}>{full ? 'Lista čekanja' : 'Prijavi se'}</button>}
+                ? <button className="ghost" disabled={busy} onClick={() => (inIt ? cancel(s) : run(() => act.leaveGroupWaitlist(s.id)))}>Odjavi se</button>
+                : <button disabled={blocked || busy} onClick={() => run(() => act.joinGroup(s.id))}>{full ? 'Lista čekanja' : 'Prijavi se'}</button>}
             </div>
           )
         })}
@@ -116,7 +112,7 @@ export default function ClientHome({ clientId, tab }: { clientId: string; tab: '
         {myWaits.map(w => (
           <div key={w.id} className="card row">
             <span>{fmtDate(w.date)} {w.time}<br /><span className="muted small">Dobijaš termin ako se oslobodi</span></span>
-            <button className="ghost" onClick={() => update(d => ({ ...d, waitlist: d.waitlist.filter(x => x.id !== w.id) }))}>Ukloni</button>
+            <button className="ghost" onClick={() => run(() => act.unwait(w.id))}>Ukloni</button>
           </div>
         ))}
       </>

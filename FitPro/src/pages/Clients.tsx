@@ -8,14 +8,15 @@ export default function Clients() {
   const { db, update } = useStore()
   const [name, setName] = useState('')
   const [goal, setGoal] = useState('')
+  const [email, setEmail] = useState('')
 
   const alerts = db.clients.filter(c => ['expiring', 'expired'].includes(membershipInfo(c, db.sessions).status)).length
 
   const add = (e: React.FormEvent) => {
     e.preventDefault()
     if (!name.trim()) return
-    update(d => ({ ...d, clients: [...d.clients, { id: uid(), name: name.trim(), goal, notes: '', measurements: [] }] }))
-    setName(''); setGoal('')
+    update(d => ({ ...d, clients: [...d.clients, { id: uid(), name: name.trim(), goal, email: email.trim().toLowerCase(), notes: '', measurements: [] }] }))
+    setName(''); setGoal(''); setEmail('')
   }
 
   return (
@@ -24,6 +25,7 @@ export default function Clients() {
       <form onSubmit={add} className="card">
         <input placeholder="Ime klijenta" value={name} onChange={e => setName(e.target.value)} />
         <input placeholder="Cilj (npr. mršavljenje)" value={goal} onChange={e => setGoal(e.target.value)} />
+        <input type="email" placeholder="Mejl klijenta (za njegov nalog)" value={email} onChange={e => setEmail(e.target.value)} />
         <button>Dodaj klijenta</button>
       </form>
       {alerts > 0 && <p className="badge expiring">⚠ {alerts} članarina ističe ili je istekla</p>}
