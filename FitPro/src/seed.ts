@@ -1,9 +1,10 @@
-import { addDays, addMonths, todayStr } from './lib'
+import { addDays, addMonths, DEFAULT_SETTINGS, todayStr } from './lib'
 import type { DB } from './types'
 
 export function demoData(): DB {
   const t = todayStr()
   return {
+    settings: DEFAULT_SETTINGS,
     plans: [
       { id: 'p1', name: 'Gornji deo A', exercises: [
         { name: 'Bench press', sets: 4, reps: '8' }, { name: 'Veslanje', sets: 4, reps: '10' }, { name: 'Overhead press', sets: 3, reps: '10' }] },

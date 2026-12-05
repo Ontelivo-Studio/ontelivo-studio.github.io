@@ -34,3 +34,8 @@ button.ghost { background:transparent; border:1px solid #26334d; color:inherit; 
 .check input { width:auto; }
 ul { padding-left:1.1rem; }
 .card.requested { border-left:3px solid #fcd34d; }
+.chips { display:flex; flex-wrap:wrap; gap:8px; }
+.weeknav { margin:14px 0 4px; }
+.small { font-size:.8rem; font-weight:400; }
+section.today h3 { color:var(--accent); }
+nav a { font-size:.85rem; }

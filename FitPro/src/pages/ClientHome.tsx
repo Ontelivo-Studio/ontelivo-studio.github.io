@@ -1,13 +1,12 @@
 import { useState } from 'react'
 import { MembershipBadge } from '../components'
-import { findConflict, fmtDate, membershipInfo, todayStr } from '../lib'
+import { addDays, downloadIcs, fmtDate, freeSlots, hoursUntil, membershipInfo, todayStr } from '../lib'
 import { uid, useStore } from '../store'
 
 export default function ClientHome({ clientId, tab }: { clientId: string; tab: 'home' | 'sessions' }) {
   const { db, update } = useStore()
   const client = db.clients.find(c => c.id === clientId)
   const [date, setDate] = useState(todayStr())
-  const [time, setTime] = useState('18:00')
   const [weight, setWeight] = useState('')
   const [msg, setMsg] = useState('')
   if (!client) return <p>Nalog nije pronađen.</p>
@@ -18,15 +17,19 @@ export default function ClientHome({ clientId, tab }: { clientId: string; tab: '
   const info = membershipInfo(client, db.sessions)
   const plans = db.plans.filter(p => client.planIds?.includes(p.id))
 
-  const request = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (date < today) return setMsg('Datum je u prošlosti.')
-    if (findConflict(db.sessions, { date, time, duration: 60 })) return setMsg('Taj termin je zauzet, probaj drugo vreme.')
-    update(d => ({ ...d, sessions: [...d.sessions, { id: uid(), clientId, date, time, duration: 60, note: '', status: 'requested', by: 'client' }] }))
-    setMsg('Zahtev poslat treneru.')
+  const slots = freeSlots(db, date)
+  const book = (t: string) => {
+    const st = db.settings
+    update(d => ({ ...d, sessions: [...d.sessions, { id: uid(), clientId, date, time: t, duration: st.slot, note: '',
+      status: st.autoConfirm ? 'planned' : 'requested', by: 'client' }] }))
+    setMsg(st.autoConfirm ? `Termin ${fmtDate(date)} u ${t} je potvrđen.` : 'Zahtev poslat treneru, čekaj potvrdu.')
   }
-  const cancel = (id: string) => confirm('Otkazati termin?') &&
-    update(d => ({ ...d, sessions: d.sessions.map(s => (s.id === id ? { ...s, status: 'cancelled' } : s)) }))
+  const cancel = (id: string) => {
+    const s = db.sessions.find(x => x.id === id)!
+    const late = s.status === 'planned' && hoursUntil(s) < db.settings.lateHours
+    const warn = late ? `Otkazivanje manje od ${db.settings.lateHours}h pre termina - termin se troši iz članarine. Otkazati?` : 'Otkazati termin?'
+    if (confirm(warn)) update(d => ({ ...d, sessions: d.sessions.map(x => (x.id === id ? { ...x, status: 'cancelled', late } : x)) }))
+  }
   const addWeight = (e: React.FormEvent) => {
     e.preventDefault()
     const w = parseFloat(weight.replace(',', '.'))
@@ -39,21 +42,22 @@ export default function ClientHome({ clientId, tab }: { clientId: string; tab: '
     return (
       <>
         <h2>Moji termini</h2>
-        <form onSubmit={request} className="card">
-          <strong>Zatraži termin</strong>
-          <div className="grid2">
-            <input type="date" value={date} onChange={e => setDate(e.target.value)} />
-            <input type="time" value={time} onChange={e => setTime(e.target.value)} />
-          </div>
+        <div className="card">
+          <strong>Zakaži termin</strong>
+          <input type="date" min={today} value={date} onChange={e => { setDate(e.target.value); setMsg('') }} />
+          {info.status === 'expired' && <p className="error">Članarina je istekla ili je paket potrošen. Obnovi je kod trenera.</p>}
+          {slots.length === 0 ? <p className="muted">Nema slobodnih termina tog dana.</p> : (
+            <div className="chips">{slots.map(t => <button key={t} onClick={() => book(t)}>{t}</button>)}</div>
+          )}
           {msg && <p className="muted">{msg}</p>}
-          <button>Pošalji zahtev</button>
-        </form>
+        </div>
         {upcoming.length === 0 && <p className="muted">Nema predstojećih termina.</p>}
         {upcoming.map(s => (
           <div key={s.id} className="card row">
             <span><strong>{fmtDate(s.date)} {s.time}</strong> <span className="muted">({s.duration} min)</span><br />
+              {s.planId && <span className="muted">{db.plans.find(p => p.id === s.planId)?.name}<br /></span>}
               <span className={`badge ${s.status === 'requested' ? 'expiring' : 'active'}`}>{s.status === 'requested' ? 'Čeka potvrdu trenera' : 'Potvrđen'}</span></span>
-            {s.status !== 'done' && <button className="ghost" onClick={() => cancel(s.id)}>Otkaži</button>}
+            <span className="actions">{s.status === 'planned' && <button className="ghost" onClick={() => downloadIcs(s, 'Trening - FitPro')}>📅</button>}<button className="ghost" onClick={() => cancel(s.id)}>Otkaži</button></span>
           </div>
         ))}
       </>
@@ -66,9 +70,13 @@ export default function ClientHome({ clientId, tab }: { clientId: string; tab: '
     <>
       <h2>Zdravo, {client.name.split(' ')[0]}</h2>
       {client.goal && <p className="muted">Cilj: {client.goal}</p>}
+      {next && next.date <= addDays(today, 1) && (
+        <p className="badge expiring">🔔 Trening {next.date === today ? 'danas' : 'sutra'} u {next.time}</p>
+      )}
       <div className="card">
         <strong>Sledeći trening</strong>
         <p>{next ? `${fmtDate(next.date)} u ${next.time}` : 'Nema zakazanog termina'}</p>
+        {next?.planId && <p className="muted">Plan: {db.plans.find(p => p.id === next.planId)?.name}</p>}
       </div>
       <div className="card">
         <div className="row"><strong>Članarina</strong><MembershipBadge client={client} /></div>

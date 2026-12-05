@@ -3,13 +3,13 @@ import type { DB } from './types'
 import { migrate } from './lib'
 
 const KEY = 'fitpro-db-v1'
-const empty: DB = { clients: [], sessions: [], plans: [] }
+
 
 function load(): DB {
   try {
     return migrate(JSON.parse(localStorage.getItem(KEY) ?? '{}'))
   } catch {
-    return empty
+    return migrate({})
   }
 }
 

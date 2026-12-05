@@ -7,6 +7,7 @@ import ClientHome from './pages/ClientHome'
 import Login from './pages/Login'
 import Schedule from './pages/Schedule'
 import Plans from './pages/Plans'
+import Settings from './pages/Settings'
 
 export default function App() {
   const { auth, logout } = useAuth()
@@ -30,6 +31,7 @@ export default function App() {
             <Route path="/clients/:id" element={<ClientDetail />} />
             <Route path="/schedule" element={<Schedule />} />
             <Route path="/plans" element={<Plans />} />
+            <Route path="/settings" element={<Settings />} />
           </Routes>
         ) : (
           <Routes>
@@ -44,6 +46,7 @@ export default function App() {
             <NavLink to="/" end>Klijenti</NavLink>
             <NavLink to="/schedule">Termini{pending > 0 && ` (${pending})`}</NavLink>
             <NavLink to="/plans">Planovi</NavLink>
+            <NavLink to="/settings">Radno vreme</NavLink>
           </>
         ) : (
           <>

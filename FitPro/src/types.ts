@@ -16,8 +16,16 @@ export interface Client {
 export type SessionStatus = 'requested' | 'planned' | 'done' | 'cancelled'
 export interface Session {
   id: string; clientId: string; date: string; time: string; duration: number
-  note: string; status: SessionStatus; by?: 'client' | 'trainer'
+  note: string; status: SessionStatus; by?: 'client' | 'trainer'; planId?: string; late?: boolean
 }
 export interface Exercise { name: string; sets: number; reps: string }
 export interface Plan { id: string; name: string; exercises: Exercise[] }
-export interface DB { clients: Client[]; sessions: Session[]; plans: Plan[] }
+export interface Settings {
+  workDays: number[] // 0=ned ... 6=sub
+  start: string; end: string
+  slot: number // minuta po terminu
+  autoConfirm: boolean // klijentski termini se potvrđuju sami
+  lateHours: number // otkazivanje kasnije od ovoga troši termin
+  blocked: string[] // slobodni dani (godišnji, praznici)
+}
+export interface DB { clients: Client[]; sessions: Session[]; plans: Plan[]; settings: Settings }

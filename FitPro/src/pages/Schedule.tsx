@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { uid, useStore } from '../store'
-import { addDays, findConflict, fmtDate, membershipInfo, todayStr } from '../lib'
+import { addDays, findConflict, fmtDate, freeSlots, membershipInfo, todayStr, weekDays } from '../lib'
 import type { Session, SessionStatus } from '../types'
 
 export default function Schedule() {
@@ -8,11 +8,12 @@ export default function Schedule() {
   const [clientId, setClientId] = useState('')
   const [date, setDate] = useState(todayStr())
   const [time, setTime] = useState('10:00')
-  const [duration, setDuration] = useState(60)
+  const [duration, setDuration] = useState(db.settings.slot)
   const [weeks, setWeeks] = useState(1)
+  const [planId, setPlanId] = useState('')
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
-  const [showPast, setShowPast] = useState(false)
+  const [offset, setOffset] = useState(0)
 
   const client = db.clients.find(c => c.id === clientId)
   const info = client && membershipInfo(client, db.sessions)
@@ -29,7 +30,7 @@ export default function Schedule() {
         const who = db.clients.find(c => c.id === clash.clientId)?.name ?? '?'
         return setError(`${fmtDate(cand.date)} ${time} se preklapa sa terminom: ${who} (${clash.time}, ${clash.duration} min).`)
       }
-      const s = { id: uid(), clientId, ...cand, note, status: 'planned' as SessionStatus }
+      const s: Session = { id: uid(), clientId, ...cand, note, status: 'planned', by: 'trainer', planId: planId || undefined }
       all.push(s); created.push(s)
     }
     update(d => ({ ...d, sessions: [...d.sessions, ...created] }))
@@ -48,10 +49,9 @@ export default function Schedule() {
   const del = (id: string) => update(d => ({ ...d, sessions: d.sessions.filter(s => s.id !== id) }))
 
   const today = todayStr()
-  const sorted = [...db.sessions]
-    .filter(s => showPast || s.date >= today)
-    .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
-  const days = [...new Set(sorted.map(s => s.date))]
+  const days = weekDays(offset)
+  const pending = db.sessions.filter(s => s.status === 'requested').length
+  const weekCount = db.sessions.filter(s => days.includes(s.date) && s.status === 'planned').length
 
   return (
     <>
@@ -61,9 +61,7 @@ export default function Schedule() {
           <option value="">Izaberi klijenta</option>
           {db.clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
-        {info && info.status !== 'active' && (
-          <p className={`badge ${info.status}`}>⚠ Članarina: {info.label}</p>
-        )}
+        {info && info.status !== 'active' && <p className={`badge ${info.status}`}>⚠ Članarina: {info.label}</p>}
         <div className="grid2">
           <input type="date" value={date} onChange={e => setDate(e.target.value)} />
           <input type="time" value={time} onChange={e => setTime(e.target.value)} />
@@ -75,46 +73,59 @@ export default function Schedule() {
             {[2, 4, 8, 12].map(w => <option key={w} value={w}>Nedeljno × {w}</option>)}
           </select>
         </div>
+        <select value={planId} onChange={e => setPlanId(e.target.value)}>
+          <option value="">Plan treninga (opciono)</option>
+          {db.plans.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
         <input placeholder="Beleška" value={note} onChange={e => setNote(e.target.value)} />
         {error && <p className="error">{error}</p>}
         <button>Zakaži</button>
       </form>
 
-      {error && <p className="error">{error}</p>}
-      <label className="check"><input type="checkbox" checked={showPast} onChange={e => setShowPast(e.target.checked)} /> Prikaži prošle termine</label>
-      {days.length === 0 && <p className="muted">Nema termina.</p>}
-      {days.map(day => (
-        <section key={day}>
-          <h3>{fmtDate(day)}{day === today && ' — danas'}</h3>
-          {sorted.filter(s => s.date === day).map(s => {
-            const c = db.clients.find(x => x.id === s.clientId)
-            return (
-              <div key={s.id} className={`card row ${s.status}`}>
-                <span>
-                  <strong>{s.time}</strong> · {c?.name ?? '?'} <span className="muted">({s.duration} min)</span><br />
-                  <span className="muted">{s.note} {s.status === 'requested' && '— zahtev klijenta, čeka potvrdu'}{s.status === 'cancelled' && '— otkazan'}</span>
-                </span>
-                <span className="actions">
-                  {s.status === 'requested' ? (
-                    <>
-                      <button onClick={() => setStatus(s.id, 'planned')}>Potvrdi</button>
-                      <button className="ghost" onClick={() => setStatus(s.id, 'cancelled')}>Odbij</button>
-                    </>
-                  ) : s.status === 'planned' ? (
-                    <>
-                      <button onClick={() => setStatus(s.id, 'done')}>✓</button>
-                      <button className="ghost" onClick={() => setStatus(s.id, 'cancelled')}>Otkaži</button>
-                    </>
-                  ) : (
-                    <button className="ghost" onClick={() => setStatus(s.id, 'planned')}>Vrati</button>
-                  )}
-                  <button className="danger" onClick={() => del(s.id)}>✕</button>
-                </span>
-              </div>
-            )
-          })}
-        </section>
-      ))}
+      {pending > 0 && <p className="badge expiring">{pending} zahtev(a) čeka potvrdu</p>}
+      <div className="row weeknav">
+        <button className="ghost" onClick={() => setOffset(offset - 1)}>←</button>
+        <span>{offset === 0 ? 'Ova nedelja' : `${fmtDate(days[0])} – ${fmtDate(days[6])}`} <span className="muted">· {weekCount} termina</span></span>
+        <button className="ghost" onClick={() => setOffset(offset + 1)}>→</button>
+      </div>
+      {days.map(day => {
+        const list = db.sessions.filter(s => s.date === day).sort((a, b) => a.time.localeCompare(b.time))
+        const free = day >= today ? freeSlots(db, day).length : 0
+        return (
+          <section key={day} className={day === today ? 'today' : ''}>
+            <h3>{fmtDate(day)}{day === today && ' — danas'} <span className="muted small">{free > 0 ? `${free} slobodnih` : db.settings.blocked.includes(day) ? 'slobodan dan' : ''}</span></h3>
+            {list.length === 0 && <p className="muted small">Nema termina.</p>}
+            {list.map(s => {
+              const c = db.clients.find(x => x.id === s.clientId)
+              const plan = db.plans.find(p => p.id === s.planId)
+              return (
+                <div key={s.id} className={`card row ${s.status}`}>
+                  <span>
+                    <strong>{s.time}</strong> · {c?.name ?? '?'} <span className="muted">({s.duration} min)</span><br />
+                    <span className="muted">{plan && `${plan.name} · `}{s.note} {s.status === 'requested' && '— zahtev klijenta'}{s.status === 'cancelled' && (s.late ? '— kasno otkazan (troši se)' : '— otkazan')}</span>
+                  </span>
+                  <span className="actions">
+                    {s.status === 'requested' ? (
+                      <>
+                        <button onClick={() => setStatus(s.id, 'planned')}>Potvrdi</button>
+                        <button className="ghost" onClick={() => setStatus(s.id, 'cancelled')}>Odbij</button>
+                      </>
+                    ) : s.status === 'planned' ? (
+                      <>
+                        <button onClick={() => setStatus(s.id, 'done')}>✓</button>
+                        <button className="ghost" onClick={() => setStatus(s.id, 'cancelled')}>Otkaži</button>
+                      </>
+                    ) : (
+                      <button className="ghost" onClick={() => setStatus(s.id, 'planned')}>Vrati</button>
+                    )}
+                    <button className="danger" onClick={() => del(s.id)}>✕</button>
+                  </span>
+                </div>
+              )
+            })}
+          </section>
+        )
+      })}
     </>
   )
 }
