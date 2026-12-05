@@ -14,8 +14,12 @@ const C = createContext<Ctx>(null!)
 const KEY = 'fitpro-auth-v1'
 
 function LocalAuth({ children }: { children: ReactNode }) {
-  const [auth, setAuth] = useState<Auth | null>(() => JSON.parse(localStorage.getItem(KEY) ?? 'null'))
-  useEffect(() => localStorage.setItem(KEY, JSON.stringify(auth)), [auth])
+  const [auth, setAuth] = useState<Auth | null>(() => {
+    try { return JSON.parse(localStorage.getItem(KEY) ?? 'null') } catch { return null }
+  })
+  useEffect(() => {
+    try { localStorage.setItem(KEY, JSON.stringify(auth)) } catch { /* bez trajnog čuvanja */ }
+  }, [auth])
   return <C value={{ auth, ready: true, login: setAuth, logout: () => setAuth(null), refresh: () => {} }}>{children}</C>
 }
 

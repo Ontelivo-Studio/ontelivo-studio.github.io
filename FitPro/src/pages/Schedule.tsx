@@ -1,7 +1,10 @@
 import { useState } from 'react'
+import { useDialog } from '../dialog'
+import { fmtCount, fmtDate, fmtDay, fmtDayLong } from '../format'
 import { uid, useStore } from '../store'
-import { addDays, cancelSession, findConflict, fmtDate, freeSlots, isGroup, membershipInfo, todayStr, weekDays } from '../lib'
+import { addDays, cancelSession, findConflict, freeSlots, isGroup, membershipInfo, todayStr, weekDays } from '../lib'
 import type { Session, SessionStatus } from '../types'
+import { Icon } from '../ui'
 
 export default function Schedule() {
   const { db, update } = useStore()
@@ -17,6 +20,7 @@ export default function Schedule() {
   const [group, setGroup] = useState(false)
   const [title, setTitle] = useState('')
   const [capacity, setCapacity] = useState(6)
+  const { ask } = useDialog()
   const name = (id: string) => db.clients.find(c => c.id === id)?.name ?? '?'
 
   const client = db.clients.find(c => c.id === clientId)
@@ -33,7 +37,7 @@ export default function Schedule() {
       const clash = findConflict(all, cand)
       if (clash) {
         const who = isGroup(clash) ? clash.title : name(clash.clientId)
-        return setError(`${fmtDate(cand.date)} ${time} se preklapa sa terminom: ${who} (${clash.time}, ${clash.duration} min).`)
+        return setError(`${fmtDay(cand.date)} u ${time} se preklapa sa: ${who} (${clash.time}, ${clash.duration} min).`)
       }
       const s: Session = { id: uid(), clientId: group ? '' : clientId, ...cand, note, status: 'planned', by: 'trainer', planId: planId || undefined,
         ...(group ? { title: title.trim(), capacity, participants: [], waitlist: [] } : {}) }
@@ -55,9 +59,15 @@ export default function Schedule() {
       if (r.promoted) setError(`Termin je ponuđen sa liste čekanja: ${name(r.promoted)}.`)
       return update(() => r.db)
     }
-    update(d => ({ ...d, sessions: d.sessions.map(x => (x.id === id ? { ...x, status } : x)) }))
+    // Otkazan grupni trening: klijenti vide obaveštenje. Vraćen trening više nije „otkazan”.
+    const cancelled = status === 'cancelled'
+    update(d => ({ ...d, sessions: d.sessions.map(x => (x.id === id
+      ? { ...x, status, late: cancelled ? x.late : undefined, cancelledBy: cancelled ? 'trainer' as const : undefined } : x)) }))
   }
-  const del = (id: string) => update(d => ({ ...d, sessions: d.sessions.filter(s => s.id !== id) }))
+  const del = async (s: Session) => {
+    if (!(await ask(`Obrisati ${isGroup(s) ? s.title : name(s.clientId)}, ${fmtDay(s.date)} u ${s.time}? Ovo ne može da se vrati.`))) return
+    update(d => ({ ...d, sessions: d.sessions.filter(x => x.id !== s.id) }))
+  }
 
   const waiting = (s: Session) => db.waitlist.filter(w => w.date === s.date && w.time === s.time)
   const today = todayStr()
@@ -102,10 +112,10 @@ export default function Schedule() {
         <button>Zakaži</button>
       </form>
 
-      {pending > 0 && <p className="badge expiring">{pending} zahtev(a) čeka potvrdu</p>}
+      {pending > 0 && <p className="badge expiring">{fmtCount(pending, 'zahtev čeka', 'zahteva čekaju', 'zahteva čeka')} potvrdu</p>}
       <div className="row weeknav">
         <button className="ghost" onClick={() => setOffset(offset - 1)}>←</button>
-        <span>{offset === 0 ? 'Ova nedelja' : `${fmtDate(days[0])} – ${fmtDate(days[6])}`} <span className="muted">· {weekCount} termina</span></span>
+        <span>{offset === 0 ? 'Ova nedelja' : `${fmtDate(days[0])} – ${fmtDate(days[6])}`} <span className="muted">· {fmtCount(weekCount, 'trening', 'treninga', 'treninga')}</span></span>
         <button className="ghost" onClick={() => setOffset(offset + 1)}>→</button>
       </div>
       {days.map(day => {
@@ -113,18 +123,18 @@ export default function Schedule() {
         const free = day >= today ? freeSlots(db, day).length : 0
         return (
           <section key={day} className={day === today ? 'today' : ''}>
-            <h3>{fmtDate(day)}{day === today && ' — danas'} <span className="muted small">{free > 0 ? `${free} slobodnih` : db.settings.blocked.includes(day) ? 'slobodan dan' : ''}</span></h3>
-            {list.length === 0 && <p className="muted small">Nema termina.</p>}
+            <h3>{fmtDayLong(day)} <span className="muted small">{free > 0 ? fmtCount(free, 'slobodan termin', 'slobodna termina', 'slobodnih termina') : db.settings.blocked.includes(day) ? 'slobodan dan' : ''}</span></h3>
+            {list.length === 0 && <p className="muted small">Nema treninga.</p>}
             {list.map(s => {
               const c = db.clients.find(x => x.id === s.clientId)
               const plan = db.plans.find(p => p.id === s.planId)
               return (
                 <div key={s.id} className={`card row ${s.status}`}>
                   <span>
-                    <strong>{s.time}</strong> · {isGroup(s) ? <>👥 {s.title} <span className="badge">{s.participants?.length ?? 0}/{s.capacity}</span></> : c?.name ?? '?'} <span className="muted">({s.duration} min)</span><br />
+                    <strong>{s.time}</strong> · {isGroup(s) ? <><Icon n="users" size={16} /> {s.title} <span className="badge">{s.participants?.length ?? 0}/{s.capacity}</span></> : c?.name ?? '?'} <span className="muted">({s.duration} min)</span><br />
                     {isGroup(s) && <span className="muted small">{(s.participants ?? []).map(name).join(', ') || 'Još niko nije prijavljen'}{(s.waitlist?.length ?? 0) > 0 && ` · čeka ${s.waitlist!.length}`}<br /></span>}
                     {!isGroup(s) && waiting(s).length > 0 && <span className="muted small">Lista čekanja: {waiting(s).map(w => name(w.clientId)).join(', ')}<br /></span>}
-                    <span className="muted">{plan && `${plan.name} · `}{s.note} {s.status === 'requested' && '— zahtev klijenta'}{s.status === 'cancelled' && (s.late ? '— kasno otkazan (troši se)' : '— otkazan')}</span>
+                    <span className="muted">{plan && `${plan.name} · `}{s.note} {s.status === 'requested' && '— zahtev klijenta'}{s.status === 'cancelled' && (s.late ? '— kasno otkazan, računa se' : s.cancelledBy === 'client' ? '— otkazao klijent' : '— otkazan')}</span>
                   </span>
                   <span className="actions">
                     {s.status === 'requested' ? (
@@ -134,13 +144,13 @@ export default function Schedule() {
                       </>
                     ) : s.status === 'planned' ? (
                       <>
-                        <button onClick={() => setStatus(s.id, 'done')}>✓</button>
+                        <button aria-label="Odrađen" title="Odrađen" onClick={() => setStatus(s.id, 'done')}><Icon n="check" size={18} /></button>
                         <button className="ghost" onClick={() => setStatus(s.id, 'cancelled')}>Otkaži</button>
                       </>
                     ) : (
                       <button className="ghost" onClick={() => setStatus(s.id, 'planned')}>Vrati</button>
                     )}
-                    <button className="danger" onClick={() => del(s.id)}>✕</button>
+                    <button className="danger" aria-label="Obriši" title="Obriši" onClick={() => del(s)}>✕</button>
                   </span>
                 </div>
               )

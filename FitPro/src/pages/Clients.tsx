@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { uid, useStore } from '../store'
 import { MembershipBadge } from '../components'
 import { membershipInfo } from '../lib'
+import { fmtCount } from '../format'
+import { Icon } from '../ui'
 
 export default function Clients() {
   const { db, update } = useStore()
@@ -28,7 +30,7 @@ export default function Clients() {
         <input type="email" placeholder="Mejl klijenta (za njegov nalog)" value={email} onChange={e => setEmail(e.target.value)} />
         <button>Dodaj klijenta</button>
       </form>
-      {alerts > 0 && <p className="badge expiring">⚠ {alerts} članarina ističe ili je istekla</p>}
+      {alerts > 0 && <p className="badge expiring"><Icon n="alert" size={14} /> {fmtCount(alerts, 'članarina ističe ili je istekla', 'članarine ističu ili su istekle', 'članarina ističe ili je isteklo')}</p>}
       {db.clients.length === 0 && <p className="muted">Još nema klijenata.</p>}
       {db.clients.map(c => (
         <Link key={c.id} to={`/clients/${c.id}`} className="card row">

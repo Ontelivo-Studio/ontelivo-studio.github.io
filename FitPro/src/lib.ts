@@ -1,24 +1,11 @@
 import type { Client, DB, Membership, Session, Settings } from './types'
+import { addDays, addMonths, daysBetween, fmtCount, fmtDate, hhmm, localISO, todayStr, toMin, weekday } from './format'
+
+export { addDays, addMonths, daysBetween, localISO, todayStr, toMin } from './format'
 
 export const uid = () => Math.random().toString(36).slice(2, 10)
 
-export const todayStr = () => localISO(new Date())
-export function localISO(d: Date) {
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
-}
-export function addDays(date: string, n: number) {
-  const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() + n); return localISO(d)
-}
-export function addMonths(date: string, n: number) {
-  const d = new Date(date + 'T12:00:00'); d.setMonth(d.getMonth() + n); return localISO(d)
-}
-export const daysBetween = (a: string, b: string) =>
-  Math.round((new Date(b + 'T12:00:00').getTime() - new Date(a + 'T12:00:00').getTime()) / 86400000)
-export const fmtDate = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('sr-Latn-RS', { weekday: 'short', day: 'numeric', month: 'numeric' })
-export const toMin = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
-
-/** Termini istog treninga ne smeju da se preklapaju. */
+/** Trener ne može da ima dva treninga u isto vreme (otkazani se ne računaju). */
 export function findConflict(sessions: Session[], c: { date: string; time: string; duration: number }) {
   const s = toMin(c.time), e = s + c.duration
   return sessions.find(x => x.status !== 'cancelled' && x.date === c.date && toMin(x.time) < e && s < toMin(x.time) + x.duration)
@@ -53,16 +40,25 @@ export function membershipInfo(client: Client, sessions: Session[], today = toda
   if (m.type === 'monthly') {
     const end = effectiveEnd(m)
     const left = daysBetween(today, end)
-    if (pause) return { ...base, status: 'paused', label: `Pauzirana do ${pause.to}`, remaining: 0 }
-    if (left < 0) return { ...base, status: 'expired', label: `Istekla pre ${-left} d`, remaining: 0 }
-    if (left <= 7) return { ...base, status: 'expiring', label: `Ističe za ${left} d`, remaining: 0 }
-    return { ...base, status: 'active', label: `Važi do ${end}`, remaining: 0 }
+    if (pause) return { ...base, status: 'paused', label: `Pauzirana do ${fmtDate(pause.to)}`, remaining: 0 }
+    if (left < 0) return { ...base, status: 'expired', label: `Istekla pre ${fmtCount(-left, 'dan', 'dana', 'dana')}`, remaining: 0 }
+    if (left <= 7) return { ...base, status: 'expiring', label: left === 0 ? 'Ističe danas' : `Ističe za ${fmtCount(left, 'dan', 'dana', 'dana')}`, remaining: 0 }
+    return { ...base, status: 'active', label: `Važi do ${fmtDate(end)}`, remaining: 0 }
   }
-  const remaining = m.totalSessions - used
-  if (pause) return { ...base, status: 'paused', label: `Pauzirana do ${pause.to}`, remaining }
+  const remaining = Math.max(0, m.totalSessions - used)
+  if (pause) return { ...base, status: 'paused', label: `Pauzirana do ${fmtDate(pause.to)}`, remaining }
   if (remaining <= 0) return { ...base, status: 'expired', label: 'Paket potrošen', remaining: 0 }
-  if (remaining <= 2) return { ...base, status: 'expiring', label: `Ostalo ${remaining} termina`, remaining }
-  return { ...base, status: 'active', label: `Ostalo ${remaining}/${m.totalSessions}`, remaining }
+  if (remaining <= 2) return { ...base, status: 'expiring', label: `Ostalo ${remaining} od ${m.totalSessions}`, remaining }
+  return { ...base, status: 'active', label: `Ostalo ${remaining} od ${m.totalSessions}`, remaining }
+}
+
+/** Zašto klijent ne može da zakaže (pauza, istekla članarina, potrošen paket), ili null ako može. */
+export function blockedReason(client: Client, info: MInfo): string | null {
+  if (info.status === 'paused') return `Članarina je pauzirana do ${fmtDate(activePause(client.membership)!.to)}. Zakazivanje je moguće posle toga.`
+  if (info.status !== 'expired') return null
+  return client.membership?.type === 'package'
+    ? 'Paket je potrošen. Javi se treneru da ga obnoviš, pa zakaži.'
+    : 'Članarina je istekla. Javi se treneru da je obnoviš, pa zakaži.'
 }
 
 export function newMembership(type: Membership['type'], price: number, total: number): Membership {
@@ -87,14 +83,13 @@ export const DEFAULT_SETTINGS: Settings = {
   workDays: [1, 2, 3, 4, 5], start: '08:00', end: '20:00', slot: 60, autoConfirm: false, lateHours: 24, blocked: [],
 }
 
-const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+export interface Slot { time: string; free: boolean; taken?: Session }
 
 /** Svi termini dana u radnom vremenu (bez prošlih); free=false ako je zauzet. */
-export function daySlots(db: DB, date: string, now = new Date()) {
+export function daySlots(db: DB, date: string, now = new Date()): Slot[] {
   const st = db.settings
-  const dow = new Date(date + 'T12:00:00').getDay()
-  if (!st.workDays.includes(dow) || st.blocked.includes(date)) return []
-  const out: { time: string; free: boolean; taken?: Session }[] = []
+  if (!st.workDays.includes(weekday(date)) || st.blocked.includes(date)) return []
+  const out: Slot[] = []
   for (let t = toMin(st.start); t + st.slot <= toMin(st.end); t += st.slot) {
     const time = hhmm(t)
     if (new Date(`${date}T${time}`) <= now) continue
@@ -106,22 +101,28 @@ export function daySlots(db: DB, date: string, now = new Date()) {
 export const freeSlots = (db: DB, date: string, now = new Date()) =>
   daySlots(db, date, now).filter(s => s.free).map(s => s.time)
 
-/** Otkazivanje individualnog termina; prvi sa liste čekanja za to vreme dobija termin. */
-export function cancelSession(db: DB, id: string, late = false): { db: DB; promoted?: string } {
-  let sessions = db.sessions.map(x => (x.id === id ? { ...x, status: 'cancelled' as const, late } : x))
+/** Otkazivanje individualnog treninga; prvi sa liste čekanja za to vreme dobija trening. */
+export function cancelSession(db: DB, id: string, late = false, by: 'client' | 'trainer' = 'trainer'): { db: DB; promoted?: string } {
+  let sessions = db.sessions.map(x => (x.id === id ? { ...x, status: 'cancelled' as const, late, cancelledBy: by } : x))
   const s = db.sessions.find(x => x.id === id)!
   const queue = db.waitlist.filter(w => w.date === s.date && w.time === s.time)
   let waitlist = db.waitlist
   let promoted: string | undefined
-  for (const w of queue) {
-    if (findConflict(sessions, { date: w.date, time: w.time, duration: db.settings.slot })) break
+  const w = queue[0]
+  if (w && !findConflict(sessions, { date: w.date, time: w.time, duration: db.settings.slot })) {
     sessions = [...sessions, { id: uid(), clientId: w.clientId, date: w.date, time: w.time, duration: db.settings.slot,
       note: 'Sa liste čekanja', status: db.settings.autoConfirm ? 'planned' : 'requested', by: 'client' }]
     waitlist = waitlist.filter(x => x.id !== w.id)
     promoted = w.clientId
-    break
   }
   return { db: { ...db, sessions, waitlist }, promoted }
+}
+
+/** Pomeranje: stari trening se otkazuje i novi zakazuje u jednom koraku (ili ništa, ako je novo vreme zauzeto). */
+export function reschedule(db: DB, oldId: string, s: Session, late: boolean): DB {
+  const after = cancelSession(db, oldId, late, 'client').db
+  if (findConflict(after.sessions, s)) throw new Error('To vreme je upravo zauzeto. Izaberi drugo.')
+  return { ...after, sessions: [...after.sessions, s] }
 }
 
 export function joinGroup(db: DB, sid: string, cid: string): DB {
@@ -145,12 +146,50 @@ export function leaveGroup(db: DB, sid: string, cid: string, late = false): DB {
   }) }
 }
 
+export const startsAt = (s: { date: string; time: string }) => new Date(`${s.date}T${s.time}`)
 export const hoursUntil = (s: { date: string; time: string }, now = new Date()) =>
-  (new Date(`${s.date}T${s.time}`).getTime() - now.getTime()) / 3600000
+  (startsAt(s).getTime() - now.getTime()) / 3600000
+
+/** Do kada je otkazivanje besplatno. */
+export const cancelDeadline = (s: { date: string; time: string }, lateHours: number) =>
+  new Date(startsAt(s).getTime() - lateHours * 3600000)
+/** Potvrđen trening otkazan kasnije od roka troši se iz paketa (zahtev koji čeka potvrdu se ne troši). */
+export const isLate = (s: Session, lateHours: number, now = new Date()) =>
+  s.status === 'planned' && hoursUntil(s, now) < lateHours
+
+/** Budući i treninzi koji su u toku, za jednog klijenta, hronološki. */
+export function upcomingFor(db: DB, cid: string, now = new Date()) {
+  return db.sessions
+    .filter(s => attends(s, cid) && (s.status === 'planned' || s.status === 'requested')
+      && startsAt(s).getTime() + s.duration * 60000 > now.getTime())
+    .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
+}
+
+/**
+ * Uobičajeni termin: dan u nedelji i sat koji je klijent imao bar dvaput.
+ * Vraća prvi sledeći takav termin koji je slobodan, a da klijent tog dana već nema trening.
+ */
+export function habitSlot(db: DB, cid: string, now = new Date()) {
+  const mine = db.sessions.filter(s => s.clientId === cid && !isGroup(s) && s.status !== 'cancelled')
+  const count = new Map<string, number>()
+  for (const s of mine) {
+    const k = `${weekday(s.date)}|${s.time}`
+    count.set(k, (count.get(k) ?? 0) + 1)
+  }
+  const best = [...count.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1])[0]
+  if (!best) return null
+  const [dow, time] = best[0].split('|')
+  const today = localISO(now)
+  for (let i = 0; i < 21; i++) {
+    const date = addDays(today, i)
+    if (weekday(date) !== Number(dow) || mine.some(s => s.date === date)) continue
+    if (daySlots(db, date, now).some(x => x.time === time && x.free)) return { date, time }
+  }
+  return null
+}
 
 export function weekDays(offset: number, today = todayStr()) {
-  const d = new Date(today + 'T12:00:00')
-  const monday = addDays(today, -((d.getDay() + 6) % 7) + offset * 7)
+  const monday = addDays(today, -((weekday(today) + 6) % 7) + offset * 7)
   return Array.from({ length: 7 }, (_, i) => addDays(monday, i))
 }
 

@@ -20,6 +20,7 @@ export type SessionStatus = 'requested' | 'planned' | 'done' | 'cancelled'
 export interface Session {
   id: string; clientId: string; date: string; time: string; duration: number
   note: string; status: SessionStatus; by?: 'client' | 'trainer'; planId?: string; late?: boolean
+  cancelledBy?: 'client' | 'trainer'
   // grupni trening: clientId je '', mesta = capacity
   title?: string; capacity?: number; participants?: string[]; waitlist?: string[]; lateIds?: string[]
 }

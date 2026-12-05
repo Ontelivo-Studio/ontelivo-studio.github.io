@@ -1,9 +1,12 @@
 import { useState } from 'react'
 import { uid, useStore } from '../store'
+import { useDialog } from '../dialog'
+import type { Plan } from '../types'
 
 export default function Plans() {
   const { db, update } = useStore()
   const [name, setName] = useState('')
+  const { ask } = useDialog()
 
   const add = (e: React.FormEvent) => {
     e.preventDefault()
@@ -21,7 +24,10 @@ export default function Plans() {
       plans: d.plans.map(p => (p.id === planId ? { ...p, exercises: [...p.exercises, { name: ex, sets, reps }] } : p)),
     }))
   }
-  const del = (id: string) => update(d => ({ ...d, plans: d.plans.filter(p => p.id !== id) }))
+  const del = async (plan: Plan) => {
+    if (!(await ask(`Obrisati plan „${plan.name}”?`))) return
+    update(d => ({ ...d, plans: d.plans.filter(p => p.id !== plan.id) }))
+  }
 
   return (
     <>
@@ -32,7 +38,7 @@ export default function Plans() {
       </form>
       {db.plans.map(p => (
         <div key={p.id} className="card">
-          <div className="row"><strong>{p.name}</strong><button className="danger" onClick={() => del(p.id)}>✕</button></div>
+          <div className="row"><strong>{p.name}</strong><button className="danger" aria-label="Obriši plan" onClick={() => del(p)}>✕</button></div>
           <ul>{p.exercises.map((e, i) => <li key={i}>{e.name}: {e.sets} × {e.reps}</li>)}</ul>
           <form
             className="inline"

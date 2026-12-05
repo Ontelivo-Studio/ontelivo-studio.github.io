@@ -3,6 +3,10 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { MembershipCard } from '../components'
 import { useDialog } from '../dialog'
+import { fmtDate, fmtDay, fmtKg } from '../format'
+import { todayStr } from '../lib'
+
+const STATUS = { requested: 'čeka potvrdu', planned: 'zakazan', done: 'odrađen', cancelled: 'otkazan' } as const
 
 export default function ClientDetail() {
   const { id } = useParams()
@@ -20,12 +24,12 @@ export default function ClientDetail() {
     e.preventDefault()
     const w = parseFloat(weight.replace(',', '.'))
     if (!w) return
-    patch({ measurements: [...client.measurements, { date: new Date().toISOString().slice(0, 10), weightKg: w }] })
+    patch({ measurements: [...client.measurements, { date: todayStr(), weightKg: w }] })
     setWeight('')
   }
 
   const remove = async () => {
-    if (!(await ask(`Obrisati ${client.name}? Brišu se i njegovi termini.`))) return
+    if (!(await ask(`Obrisati klijenta ${client.name}? Brišu se i svi njegovi treninzi. Ovo ne može da se vrati.`))) return
     update(d => ({
       ...d,
       clients: d.clients.filter(c => c.id !== client.id),
@@ -34,7 +38,7 @@ export default function ClientDetail() {
     nav('/')
   }
 
-  const sessions = db.sessions.filter(s => s.clientId === client.id)
+  const sessions = db.sessions.filter(s => s.clientId === client.id).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
   const first = client.measurements[0]?.weightKg
   const last = client.measurements.at(-1)?.weightKg
 
@@ -60,18 +64,18 @@ export default function ClientDetail() {
       </div>
       <h3>Članarina</h3>
       <MembershipCard client={client} />
-      <h3>Napredak (kg)</h3>
+      <h3>Težina</h3>
       <form onSubmit={addWeight} className="card">
         <input inputMode="decimal" placeholder="Nova težina" value={weight} onChange={e => setWeight(e.target.value)} />
         <button>Dodaj merenje</button>
         {first !== undefined && last !== undefined && (
-          <p className="muted">Početak {first} kg → sada {last} kg ({(last - first).toFixed(1)} kg)</p>
+          <p className="muted">Početak {fmtKg(first)} → sada {fmtKg(last)} ({last > first ? '+' : last < first ? '−' : ''}{fmtKg(Math.abs(last - first))})</p>
         )}
-        <ul>{client.measurements.map((m, i) => <li key={i}>{m.date}: {m.weightKg} kg</li>)}</ul>
+        <ul>{client.measurements.map((m, i) => <li key={i}>{fmtDate(m.date)}: {fmtKg(m.weightKg)}</li>)}</ul>
       </form>
-      <h3>Termini</h3>
-      {sessions.length === 0 && <p className="muted">Nema termina.</p>}
-      <ul>{sessions.map(s => <li key={s.id}>{s.date} {s.time} {s.status === 'done' ? '✓' : s.status === 'cancelled' ? '✕ otkazan' : ''}</li>)}</ul>
+      <h3>Treninzi</h3>
+      {sessions.length === 0 && <p className="muted">Nema treninga.</p>}
+      <ul>{sessions.map(s => <li key={s.id}>{fmtDay(s.date)} u {s.time} · {STATUS[s.status]}{s.status === 'cancelled' && s.late ? ' (kasno, računa se)' : ''}</li>)}</ul>
       <button className="danger" onClick={remove}>Obriši klijenta</button>
     </>
   )

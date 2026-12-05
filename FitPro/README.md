@@ -4,8 +4,9 @@ Web + mobilna (PWA) aplikacija za personalne trenere i njihove klijente.
 
 - **Trener:** klijenti, članarine (mesečna / paket, uplate, dug, pauza), termini (nedeljni prikaz,
   ponavljanje, grupni treninzi, liste čekanja), planovi treninga, radno vreme.
-- **Klijent:** svoj pregled, zakazivanje slobodnih termina, grupni treninzi, lista čekanja,
-  otkazivanje (kasno otkazivanje troši termin), unos težine, izvoz u kalendar.
+- **Klijent:** početna sa sledećim treningom i svim akcijama na jednom mestu, zakazivanje u tri
+  dodira (dan → vreme → potvrda), pomeranje treninga, otkazivanje sa jasnom posledicom (kasno
+  otkazivanje troši trening iz paketa), lista čekanja, grupni treninzi, plan i težina, izvoz u kalendar.
 
 Stack: React + TypeScript + Vite + vite-plugin-pwa, Supabase (prijava, baza, realtime).
 

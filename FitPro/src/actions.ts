@@ -1,4 +1,4 @@
-import { cancelSession, isGroup, joinGroup, leaveGroup, todayStr, uid } from './lib'
+import { cancelSession, findConflict, isGroup, isLate, joinGroup, leaveGroup, reschedule, todayStr, uid } from './lib'
 import { useStore } from './store'
 import { REMOTE, supabase } from './supabase'
 import type { Session, SessionStatus } from './types'
@@ -13,13 +13,23 @@ export function useClientActions(clientId: string) {
     await reload()
     return data as T
   }
+  const newStatus = (): SessionStatus => (db.settings.autoConfirm ? 'planned' : 'requested')
 
   return {
     async book(date: string, time: string): Promise<SessionStatus> {
       if (REMOTE) return rpc('client_book', { p_id: uid(), p_date: date, p_time: time })
-      const st = db.settings
-      const status: SessionStatus = st.autoConfirm ? 'planned' : 'requested'
-      update(d => ({ ...d, sessions: [...d.sessions, { id: uid(), clientId, date, time, duration: st.slot, note: '', status, by: 'client' }] }))
+      if (findConflict(db.sessions, { date, time, duration: db.settings.slot })) throw new Error('To vreme je upravo zauzeto. Izaberi drugo.')
+      const status = newStatus()
+      update(d => ({ ...d, sessions: [...d.sessions, { id: uid(), clientId, date, time, duration: d.settings.slot, note: '', status, by: 'client' }] }))
+      return status
+    },
+    /** Novi trening se zakazuje, a stari otkazuje, u jednom koraku. */
+    async reschedule(old: Session, date: string, time: string): Promise<SessionStatus> {
+      if (REMOTE) return rpc('client_reschedule', { p_old: old.id, p_id: uid(), p_date: date, p_time: time })
+      const status = newStatus()
+      const s: Session = { id: uid(), clientId, date, time, duration: db.settings.slot, note: '', status, by: 'client', planId: old.planId }
+      const next = reschedule(db, old.id, s, isLate(old, db.settings.lateHours))
+      update(() => next)
       return status
     },
     async wait(date: string, time: string) {
@@ -32,11 +42,15 @@ export function useClientActions(clientId: string) {
     },
     async cancel(s: Session, late: boolean) {
       if (REMOTE) return rpc(isGroup(s) ? 'client_leave_group' : 'client_cancel', { p_id: s.id })
-      update(d => (isGroup(s) ? leaveGroup(d, s.id, clientId, late) : cancelSession(d, s.id, late).db))
+      update(d => (isGroup(s) ? leaveGroup(d, s.id, clientId, late) : cancelSession(d, s.id, late, 'client').db))
     },
-    async joinGroup(id: string) {
+    /** Vraća 'joined' ili 'waiting' (grupa je puna, klijent je na listi čekanja). */
+    async joinGroup(id: string): Promise<'joined' | 'waiting'> {
       if (REMOTE) return rpc('client_join_group', { p_id: id })
+      const s = db.sessions.find(x => x.id === id)
+      const full = !!s && (s.participants?.length ?? 0) >= (s.capacity ?? 0)
       update(d => joinGroup(d, id, clientId))
+      return full ? 'waiting' : 'joined'
     },
     async leaveGroupWaitlist(id: string) {
       if (REMOTE) return rpc('client_leave_group', { p_id: id })

@@ -207,17 +207,17 @@ declare
   slot int := coalesce((st->>'slot')::int, 60); stat text := new_status(tid);
 begin
   perform pg_advisory_xact_lock(hashtext(tid::text));
-  if (p_date || ' ' || p_time)::timestamp <= local_now(tid) then raise exception 'Termin je u prošlosti'; end if;
+  if (p_date || ' ' || p_time)::timestamp <= local_now(tid) then raise exception 'To vreme je već prošlo'; end if;
   if coalesce(st->'blocked', '[]') ? p_date
      or not coalesce(st->'workDays', '[1,2,3,4,5]') @> to_jsonb(extract(dow from p_date::date)::int) then
     raise exception 'Trener tog dana ne radi';
   end if;
   if p_time::time < coalesce(st->>'start', '08:00')::time
      or p_time::time + make_interval(mins => slot) > coalesce(st->>'end', '20:00')::time then
-    raise exception 'Termin je van radnog vremena';
+    raise exception 'To vreme je van radnog vremena';
   end if;
   if is_paused(cid, local_now(tid)::date) then raise exception 'Članarina je pauzirana'; end if;
-  if has_conflict(tid, p_date, p_time, slot) then raise exception 'Termin je upravo zauzet'; end if;
+  if has_conflict(tid, p_date, p_time, slot) then raise exception 'To vreme je upravo zauzeto. Izaberi drugo.'; end if;
   insert into sessions (id, trainer_id, data) values (p_id, tid, jsonb_build_object(
     'id', p_id, 'clientId', cid, 'date', p_date, 'time', p_time, 'duration', slot,
     'note', '', 'status', stat, 'by', 'client'));
@@ -230,13 +230,31 @@ declare cid text := require_client(); tid uuid := my_trainer_id(); s sessions; l
 begin
   perform pg_advisory_xact_lock(hashtext(tid::text));
   select * into s from sessions where id = p_id and client_id = cid and not is_group;
-  if not found then raise exception 'Termin ne postoji'; end if;
+  if not found then raise exception 'Trening ne postoji'; end if;
   if s.status in ('cancelled', 'done') then return false; end if;
   late := s.status = 'planned' and (s.date || ' ' || s.time)::timestamp - local_now(tid)
           < make_interval(hours => coalesce((trainer_settings(tid)->>'lateHours')::int, 24));
-  update sessions set data = data || jsonb_build_object('status', 'cancelled', 'late', late) where id = p_id;
+  update sessions set data = data || jsonb_build_object('status', 'cancelled', 'late', late, 'cancelledBy', 'client') where id = p_id;
   perform promote_waitlist(tid, s.date, s.time);
   return late;
+end $$;
+
+-- Pomeranje: stari trening se otkazuje i novi zakazuje u istoj transakciji.
+-- Ako novo vreme nije slobodno, greška vraća sve nazad i stari trening ostaje.
+create or replace function client_reschedule(p_old text, p_id text, p_date text, p_time text) returns text
+language plpgsql security definer set search_path = public as $$
+declare cid text := require_client(); tid uuid := my_trainer_id(); s sessions; stat text;
+begin
+  perform pg_advisory_xact_lock(hashtext(tid::text));
+  select * into s from sessions where id = p_old and client_id = cid and not is_group;
+  if not found then raise exception 'Trening ne postoji'; end if;
+  if s.status not in ('planned', 'requested') then raise exception 'Ovaj trening više ne može da se pomeri'; end if;
+  perform client_cancel(p_old);
+  stat := client_book(p_id, p_date, p_time);
+  if s.data ? 'planId' then
+    update sessions set data = data || jsonb_build_object('planId', s.data->'planId') where id = p_id;
+  end if;
+  return stat;
 end $$;
 
 create or replace function client_join_group(p_id text) returns text

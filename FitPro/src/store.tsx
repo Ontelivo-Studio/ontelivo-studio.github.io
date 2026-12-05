@@ -22,7 +22,9 @@ function LocalStore({ children }: { children: ReactNode }) {
   const [db, setDb] = useState<DB>(() => {
     try { return migrate(JSON.parse(localStorage.getItem(KEY) ?? '{}')) } catch { return migrate({}) }
   })
-  useEffect(() => localStorage.setItem(KEY, JSON.stringify(db)), [db])
+  useEffect(() => {
+    try { localStorage.setItem(KEY, JSON.stringify(db)) } catch { /* bez trajnog čuvanja */ }
+  }, [db])
   return (
     <StoreCtx value={{ db, update: fn => setDb(fn), reload: async () => {}, loading: false, error: '', clearError: () => {} }}>
       {children}

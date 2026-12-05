@@ -3,11 +3,12 @@ import { addMonths, effectiveEnd, membershipInfo, newMembership, todayStr } from
 import { uid, useStore } from './store'
 import type { Client } from './types'
 import { useDialog } from './dialog'
+import { fmtCount, fmtDate, fmtMoney } from './format'
 
 export function MembershipBadge({ client }: { client: Client }) {
   const { db } = useStore()
   const i = membershipInfo(client, db.sessions)
-  return <span className={`badge ${i.status}`}>{i.label}{i.debt > 0 && ` · dug ${i.debt}`}</span>
+  return <span className={`badge ${i.status}`}>{i.label}{i.debt > 0 && ` · dug ${fmtMoney(i.debt)}`}</span>
 }
 
 export function MembershipCard({ client }: { client: Client }) {
@@ -30,10 +31,10 @@ export function MembershipCard({ client }: { client: Client }) {
     return (
       <div className="card">
         <p className="muted">Klijent nema članarinu.</p>
-        <input inputMode="decimal" placeholder="Cena" value={price} onChange={e => setPrice(e.target.value)} />
-        <input inputMode="numeric" placeholder="Broj termina u paketu" value={total} onChange={e => setTotal(e.target.value)} />
+        <input inputMode="decimal" placeholder="Cena (din)" value={price} onChange={e => setPrice(e.target.value)} />
+        <input inputMode="numeric" placeholder="Broj treninga u paketu" value={total} onChange={e => setTotal(e.target.value)} />
         <button onClick={() => create('monthly')}>Mesečna članarina</button>
-        <button onClick={() => create('package')}>Paket termina</button>
+        <button onClick={() => create('package')}>Paket treninga</button>
       </div>
     )
   }
@@ -66,24 +67,24 @@ export function MembershipCard({ client }: { client: Client }) {
   return (
     <div className="card">
       <div className="row">
-        <strong>{m.type === 'monthly' ? 'Mesečna članarina' : `Paket (${m.totalSessions} termina)`}</strong>
+        <strong>{m.type === 'monthly' ? 'Mesečna članarina' : `Paket od ${m.totalSessions} treninga`}</strong>
         <span className={`badge ${info.status}`}>{info.label}</span>
       </div>
       <p className="muted">
-        Od {m.startDate}{m.type === 'monthly' && ` do ${effectiveEnd(m)}`} · odrađeno termina: {info.used}
+        Od {fmtDate(m.startDate)}{m.type === 'monthly' && ` do ${fmtDate(effectiveEnd(m))}`} · odrađeno {fmtCount(info.used, 'trening', 'treninga', 'treninga')}
       </p>
-      <p>Cena {m.price} · plaćeno {info.paid} {info.debt > 0 ? <strong className="error">· dug {info.debt}</strong> : '✓'}</p>
+      <p>Cena {fmtMoney(m.price)} · plaćeno {fmtMoney(info.paid)} {info.debt > 0 ? <strong className="error">· dug {fmtMoney(info.debt)}</strong> : <span className="muted">· izmireno</span>}</p>
       <form onSubmit={pay} className="inline">
-        <input inputMode="decimal" placeholder="Uplata" value={amount} onChange={e => setAmount(e.target.value)} />
+        <input inputMode="decimal" placeholder="Uplata (din)" value={amount} onChange={e => setAmount(e.target.value)} />
         <button>Evidentiraj uplatu</button>
       </form>
-      <ul>{m.payments.map(p => <li key={p.id}>{p.date}: {p.amount}</li>)}</ul>
+      <ul>{m.payments.map(p => <li key={p.id}>{fmtDate(p.date)}: {fmtMoney(p.amount)}</li>)}</ul>
       <details>
         <summary>Pauza članarine {(m.pauses?.length ?? 0) > 0 && `(${m.pauses!.length})`}</summary>
         <p className="muted small">Za vreme pauze klijent ne može da zakazuje. Mesečnoj članarini se dani pauze dodaju na kraj.</p>
         {(m.pauses ?? []).map(p => (
-          <div key={p.id} className="row">{p.from} → {p.to} {p.reason && `· ${p.reason}`}
-            <button className="ghost" onClick={() => patch({ ...m, pauses: m.pauses!.filter(x => x.id !== p.id) })}>✕</button></div>
+          <div key={p.id} className="row">{fmtDate(p.from)} – {fmtDate(p.to)} {p.reason && `· ${p.reason}`}
+            <button className="ghost" aria-label="Ukloni pauzu" onClick={() => patch({ ...m, pauses: m.pauses!.filter(x => x.id !== p.id) })}>✕</button></div>
         ))}
         <form onSubmit={addPause} className="card">
           <div className="grid2">
