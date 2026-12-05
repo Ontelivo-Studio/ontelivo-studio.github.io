@@ -4,14 +4,14 @@ import { useClientActions } from '../actions'
 import { useDialog } from '../dialog'
 import { cap, daysBetween, fmtCount, fmtDate, fmtDay, fmtDayLong, fmtDays, fmtMoney, fmtWhen, wdLong } from '../format'
 import {
-  activePause, addDays, attends, blockedReason, cancelDeadline, downloadIcs, effectiveEnd, isGroup, isLate, membershipInfo, todayStr, upcomingFor,
+  activePause, addDays, attends, blockedReason, cancelDeadline, effectiveEnd, isGroup, isLate, membershipInfo, todayStr, upcomingFor,
   type MInfo,
 } from '../lib'
 import { errMsg } from '../remote'
 import { useStore } from '../store'
 import type { Client, Session } from '../types'
 import { Icon } from '../ui'
-import { CancelSheet, SessionSheet, sessionTitle } from './sheets'
+import { CancelSheet, SessionSheet, useCalendar } from './sheets'
 
 const SEEN = 'fitpro-seen-v1'
 function loadSeen(): string[] {
@@ -125,6 +125,7 @@ export default function Home({ clientId }: { clientId: string }) {
 function NextCard({ s, client, onCancel }: { s: Session; client: Client; onCancel: () => void }) {
   const { db } = useStore()
   const nav = useNavigate()
+  const addCal = useCalendar()
   const plan = db.plans.find(p => p.id === s.planId)
   const pkg = client.membership?.type === 'package'
   const group = isGroup(s)
@@ -142,7 +143,7 @@ function NextCard({ s, client, onCancel }: { s: Session; client: Client; onCance
         {!group && <button className="ghost" onClick={() => nav(`/book?move=${s.id}`)}>Pomeri</button>}
         <button className="ghost" onClick={onCancel}>{group ? 'Odjavi se' : s.status === 'requested' ? 'Povuci zahtev' : 'Otkaži'}</button>
         {s.status === 'planned' && (
-          <button className="ghost io" aria-label="Dodaj u kalendar" title="Dodaj u kalendar" onClick={() => downloadIcs(s, sessionTitle(s))}><Icon n="cal" /></button>
+          <button className="ghost io" aria-label="Dodaj u kalendar" title="Dodaj u kalendar" onClick={() => addCal(s)}><Icon n="cal" /></button>
         )}
       </div>
       {pkg && s.status === 'planned' && (isLate(s, db.settings.lateHours)

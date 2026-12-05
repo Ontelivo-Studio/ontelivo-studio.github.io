@@ -11,6 +11,15 @@ import { Icon, Sheet } from '../ui'
 
 export const sessionTitle = (s: Session) => (isGroup(s) ? `${s.title} - FitPro` : 'Trening - FitPro')
 
+/** Dodavanje u kalendar telefona (.ics). Ugrađeni pregled (iframe) blokira preuzimanja, pa to i kažemo. */
+export function useCalendar() {
+  const { toast } = useDialog()
+  return (s: Session) => {
+    if (window.self !== window.top) return toast('Ovde je preuzimanje blokirano. U aplikaciji ovo dodaje trening u kalendar telefona.')
+    downloadIcs(s, sessionTitle(s))
+  }
+}
+
 /** Otkazivanje, povlačenje zahteva ili odjava sa grupnog, uvek sa jasnom posledicom. */
 export function CancelSheet({ s, clientId, onClose }: { s: Session; clientId: string; onClose: () => void }) {
   const { db } = useStore()
@@ -75,6 +84,7 @@ export function CancelSheet({ s, clientId, onClose }: { s: Session; clientId: st
 export function SessionSheet({ s, onClose, onCancel }: { s: Session; onClose: () => void; onCancel: () => void }) {
   const { db } = useStore()
   const nav = useNavigate()
+  const addCal = useCalendar()
   const plan = db.plans.find(p => p.id === s.planId)
   const group = isGroup(s)
   const client = db.clients.find(c => s.clientId === c.id || (s.participants ?? []).includes(c.id))
@@ -90,7 +100,7 @@ export function SessionSheet({ s, onClose, onCancel }: { s: Session; onClose: ()
         ? <p className="note warn"><Icon n="alert" size={16} />Otkazivanje se sada računa kao iskorišćen trening</p>
         : <p className="note"><Icon n="clock" size={16} />Besplatno otkazivanje do {fmtWhen(cancelDeadline(s, db.settings.lateHours))}</p>)}
       {s.status === 'planned' && (
-        <button className="ghost wide" onClick={() => downloadIcs(s, sessionTitle(s))}><Icon n="cal" size={18} /> Dodaj u kalendar</button>
+        <button className="ghost wide" onClick={() => addCal(s)}><Icon n="cal" size={18} /> Dodaj u kalendar</button>
       )}
       {!group && <button className="ghost wide" onClick={() => { onClose(); nav(`/book?move=${s.id}`) }}>Pomeri</button>}
       <button className="ghost wide" onClick={onCancel}>{group ? 'Odjavi se' : s.status === 'requested' ? 'Povuci zahtev' : 'Otkaži'}</button>

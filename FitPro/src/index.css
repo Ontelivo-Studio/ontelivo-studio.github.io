@@ -10,7 +10,7 @@
 * { box-sizing: border-box; }
 body { margin:0; background:var(--bg); color:var(--text); }
 .app { max-width:640px; margin:0 auto; min-height:100dvh; padding-bottom:calc(84px + env(safe-area-inset-bottom)); }
-header { display:flex; justify-content:space-between; align-items:center; gap:8px; min-height:60px; padding:10px 16px; border-bottom:1px solid var(--line); }
+header { display:flex; justify-content:space-between; align-items:center; gap:8px; min-height:calc(60px + env(safe-area-inset-top)); padding:calc(10px + env(safe-area-inset-top)) 16px 10px; border-bottom:1px solid var(--line); }
 h1 { margin:0; color:var(--accent); font-size:1.35rem; }
 main { padding:16px; }
 h2,h3 { margin:.5rem 0; }

@@ -4,13 +4,13 @@ import { useClientActions } from '../actions'
 import { useDialog } from '../dialog'
 import { dayOfMonth, fmtCount, fmtDay, fmtDayLong, fmtWhen, monthLong, plural, toMin, wdShort } from '../format'
 import {
-  addDays, attends, blockedReason, cancelDeadline, daySlots, downloadIcs, habitSlot, isGroup, isLate, membershipInfo, startsAt, todayStr,
+  addDays, attends, blockedReason, cancelDeadline, daySlots, habitSlot, isGroup, isLate, membershipInfo, startsAt, todayStr,
 } from '../lib'
 import { errMsg } from '../remote'
 import { useStore } from '../store'
 import type { Session } from '../types'
 import { Icon, Sheet } from '../ui'
-import { CancelSheet } from './sheets'
+import { CancelSheet, useCalendar } from './sheets'
 
 interface Pick { date: string; time: string; wait?: boolean }
 interface Done { date: string; time: string; kind: 'requested' | 'planned' | 'wait'; moved?: boolean }
@@ -244,6 +244,7 @@ function Groups({ clientId, onLeave }: { clientId: string; onLeave: (s: Session)
 }
 
 function Success({ done, slot, clientId, onDone }: { done: Done; slot: number; clientId: string; onDone: () => void }) {
+  const addCal = useCalendar()
   const title = done.kind === 'wait' ? 'Na listi si čekanja'
     : done.moved ? 'Trening je pomeren'
     : done.kind === 'planned' ? 'Trening je zakazan' : 'Zahtev je poslat'
@@ -259,7 +260,7 @@ function Success({ done, slot, clientId, onDone }: { done: Done; slot: number; c
       <p className="when">{fmtDayLong(done.date)} u {done.time}</p>
       <p className="muted">{sub}</p>
       {done.kind === 'planned' && (
-        <button className="ghost wide" onClick={() => downloadIcs(ics, 'Trening - FitPro')}><Icon n="cal" size={18} /> Dodaj u kalendar</button>
+        <button className="ghost wide" onClick={() => addCal(ics)}><Icon n="cal" size={18} /> Dodaj u kalendar</button>
       )}
       <button className="primary" onClick={onDone}>Gotovo</button>
     </div>
