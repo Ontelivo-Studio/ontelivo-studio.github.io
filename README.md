@@ -12,6 +12,7 @@ Static HTML and CSS only; no build step, no analytics, no cookies, no scripts, n
 - `chess-abstract/support/`: support, contact and FAQ.
 - `chess-abstract/privacy/`: privacy policy (Play URL, plan item B8).
 - `chess-abstract/terms/`: terms of use (L6).
+- `queens-stand/privacy/`: privacy policy of Queen's Stand, used by Google Play and opened from the game (`extra.privacyPolicy` in its `app.json`), so this address must not change. `noindex` and not in `sitemap.xml` or the menus until the game is public. The source text is `docs/store/PRIVACY_POLICY.md` in the repository of the game.
 - `llms.txt`: short fact sheet for AI search engines; update it when the Play listing facts change (category, ads, purchases).
 - `404.html`, `robots.txt`, `sitemap.xml`, `img/` (covers, logo, favicons, social previews: `og.png` for the studio, `og-chess-abstract.jpg` for the game and `/play/`), `fonts/`.
 - `CNAME` holds the custom domain; `.nojekyll` turns off Jekyll.
@@ -20,4 +21,4 @@ The Google Play link (`https://play.google.com/store/apps/details?id=com.onteliv
 
 ## Keep in step with the game
 
-The privacy policy must describe what the game actually sends (GA4, Remote Config, ads, purchases). Change it before a build that changes that, and update "Last updated". Later: `app-ads.txt` (AdMob publisher ID, A4).
+The privacy policy must describe what the game actually sends (GA4, Remote Config, ads, purchases). Change it before a build that changes that, and update "Last updated". The same goes for the policy of Queen's Stand. Later: `app-ads.txt` (AdMob publisher ID, A4).
